@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { countWords } from "@/lib/format";
@@ -200,6 +201,18 @@ export function Editor({
             <MenuIcon />
           </button>
 
+          {kind === "daily" && (
+            <Link
+              href="/journal"
+              className="-ml-1 flex items-center gap-1 rounded-md px-1.5 py-1 text-[13px] text-ink-muted transition-colors hover:bg-hover hover:text-ink"
+            >
+              <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none" aria-hidden="true">
+                <path d="M10 3.5 5.5 8l4.5 4.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              Journal
+            </Link>
+          )}
+
           {trashed && (
             <span className="ml-1 rounded-full bg-hover px-2.5 py-1 text-[12px] text-ink-muted">
               In the trash
@@ -234,12 +247,14 @@ export function Editor({
           {/* Only journal entries get a dateline; a regular note is about its
               contents, not the day it happened to be started. */}
           {journalDate && (
-            <p className="shrink-0 pt-4 text-[12.5px] font-medium tracking-wide text-ink-faint uppercase">
+            <p className="shrink-0 pt-4 font-display text-[15px] italic text-accent">
               <ClientDate iso={journalDate} variant="journalLong" />
             </p>
           )}
 
-          <div className={`min-h-0 flex-1 ${journalDate ? "pt-3" : singleton ? "pt-10" : "pt-4"}`}>
+          {singleton && <Greeting />}
+
+          <div className={`min-h-0 flex-1 ${journalDate ? "pt-3" : singleton ? "pt-5" : "pt-4"}`}>
             {/* The stand-in is positioned against this box, not the padded one
                 outside it, so the first line sits exactly where CodeMirror
                 will put it. The negative margin hands the editor a strip of
@@ -280,6 +295,36 @@ export function Editor({
           </p>
         )}
       </div>
+    </div>
+  );
+}
+
+/**
+ * The top of the dashboard: the time of day and the date, set large, so the
+ * scratchpad reads as today's page. Rendered after mount — the server is in
+ * UTC and would greet an evening as the next morning.
+ */
+function Greeting() {
+  const [now, setNow] = useState<Date | null>(null);
+  useEffect(() => {
+    setNow(new Date());
+    const timer = setInterval(() => setNow(new Date()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const hour = now?.getHours() ?? 12;
+  const greeting =
+    hour < 5 ? "Burning the midnight oil" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+
+  return (
+    <div className={`shrink-0 pt-4 md:pt-16 ${now ? "np-rise" : "opacity-0"}`} suppressHydrationWarning>
+      <p className="text-[12px] font-medium tracking-[0.14em] text-accent uppercase" suppressHydrationWarning>
+        {now?.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }) ?? " "}
+      </p>
+      <h1 className="mt-1.5 font-display text-[34px] leading-tight tracking-tight sm:text-[40px]" suppressHydrationWarning>
+        {now ? greeting : " "}
+        <span className="text-accent">.</span>
+      </h1>
     </div>
   );
 }

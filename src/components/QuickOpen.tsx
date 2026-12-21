@@ -40,6 +40,8 @@ export function QuickOpen({ initialQuery, onClose }: { initialQuery: string; onC
       { kind: "action", id: "new", label: "New note", run: () => void createNote() },
       { kind: "action", id: "today", label: "Today's journal entry", run: () => void openToday() },
       { kind: "action", id: "dash", label: "Dashboard", run: () => router.push("/") },
+      { kind: "action", id: "journal", label: "Journal", run: () => router.push("/journal") },
+      { kind: "action", id: "goals", label: "Goals", run: () => router.push("/goals") },
     ];
 
     if (!q) {
@@ -107,7 +109,7 @@ export function QuickOpen({ initialQuery, onClose }: { initialQuery: string; onC
       <div
         role="dialog"
         aria-label="Search notes"
-        className="np-pop w-full max-w-[560px] overflow-hidden rounded-xl border border-line bg-canvas"
+        className="np-pop w-full max-w-[560px] overflow-hidden rounded-2xl border border-line bg-canvas shadow-[var(--shadow)]"
         style={{ boxShadow: "var(--shadow)" }}
       >
         <div className="flex items-center gap-2.5 border-b border-line px-4">

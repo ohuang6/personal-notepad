@@ -11,6 +11,10 @@ Next.js (App Router) · Postgres via Neon + Drizzle · Tailwind · deployed on V
   survives across devices. **Save a copy** (`⌘S`) snapshots the current text into a
   new saved note without disturbing what you're writing. **Clear** wipes it.
 - **`/n/<id>`** — a saved note. Same editor, same autosave, plus delete.
+- **`/goals`** — long-term goals as cards. Each goal is a markdown document;
+  its `- [ ]` lines are its milestones and drive the progress ring.
+- **Back up** (sidebar footer) — downloads one zip of everything as plain
+  markdown in folders, plus `notes.json`. Nothing on the server changes.
 - The sidebar pins the scratchpad at the top and lists saved notes newest-first.
   Titles are just each note's first non-empty line — there's no title field to maintain.
 - Unsaved keystrokes are mirrored to `localStorage` and replayed on next load, so a
@@ -68,3 +72,4 @@ No user table, no third-party auth service. `src/proxy.ts` gates every route exc
 | `npm run build` | Production build |
 | `npm run db:push` | Sync `src/db/schema.ts` to the database |
 | `npm run db:studio` | Browse the data |
+| `npm run backup` | Copy every table to `./backups/<stamp>/` |

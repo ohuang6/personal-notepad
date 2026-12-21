@@ -24,6 +24,8 @@ import {
   RenameInput,
   SectionHeader,
   startDrag,
+  TREE_INDENT,
+  TREE_PAD,
   type NoteRowProps,
 } from "./SidebarRows";
 
@@ -125,6 +127,9 @@ export function NoteTree({
   useEffect(() => {
     if (activeFolder) setOpen(ancestors(activeFolder), true);
   }, [activeFolder, ancestors, setOpen]);
+
+  // The folders the open note sits in: their indent guides light up, as in an editor.
+  const activeChain = useMemo(() => new Set(ancestors(activeFolder)), [ancestors, activeFolder]);
 
   // Notes inside a folder, nested folders included, for the count beside its name.
   const counts = useMemo(() => {
@@ -267,19 +272,29 @@ export function NoteTree({
     else if (parentId) setOpen(ancestors(parentId), true);
   }
 
-  function renderLevel(parentId: string | null) {
+  function renderLevel(parentId: string | null, depth = 0) {
     const childFolders = childrenOf(folders, parentId);
     const childNotes = notes.filter((note) => placeOf(note) === parentId);
     const showDraft = draft !== null && draft.parentId === parentId;
 
     if (parentId && !childFolders.length && !childNotes.length && !showDraft) {
-      return <p className="px-2.5 py-1 text-[12.5px] text-ink-faint">Empty</p>;
+      return (
+        <p
+          className="py-1 font-mono text-[11.5px] text-ink-faint italic"
+          style={{ paddingLeft: TREE_PAD + depth * TREE_INDENT + 16 }}
+        >
+          empty
+        </p>
+      );
     }
 
     return (
-      <ul className="space-y-px">
+      <ul>
         {showDraft && (
-          <li className="flex items-center gap-2 rounded-lg bg-active px-2.5 py-[7px] ring-1 ring-line-strong">
+          <li
+            className="flex items-center gap-1.5 rounded-md bg-active py-[4px] pr-2.5 ring-1 ring-accent/40"
+            style={{ paddingLeft: TREE_PAD + depth * TREE_INDENT + 16 }}
+          >
             <span className="text-ink-faint">
               <FolderIcon />
             </span>
@@ -293,7 +308,7 @@ export function NoteTree({
           </li>
         )}
 
-        {childFolders.map((folder) => renderFolder(folder))}
+        {childFolders.map((folder) => renderFolder(folder, depth))}
 
         {childNotes.map((note) => (
           <li key={note.id}>
@@ -307,6 +322,7 @@ export function NoteTree({
               openMenu={openNoteMenu}
               onRename={rowProps.onRename}
               draggable
+              depth={depth}
             />
           </li>
         ))}
@@ -314,20 +330,25 @@ export function NoteTree({
     );
   }
 
-  function renderFolder(folder: FolderSummary) {
+  function renderFolder(folder: FolderSummary, depth: number) {
     const isOpen = openFolders.has(folder.id);
+    const pad = TREE_PAD + depth * TREE_INDENT;
+    const holdsActive = activeChain.has(folder.id);
     const isTarget = dropTarget === folder.id;
     const count = counts.get(folder.id) ?? 0;
 
     return (
       <li key={folder.id} {...dropProps(folder.id)}>
         <div
-          className={`group relative flex items-center rounded-lg transition-colors ${
+          className={`group relative flex items-center rounded-md transition-colors ${
             isTarget ? "bg-accent-soft ring-1 ring-accent/35" : "hover:bg-hover"
           }`}
         >
           {renamingFolder === folder.id ? (
-            <div className="flex w-full items-center gap-2 rounded-lg bg-active px-2.5 py-[7px] ring-1 ring-line-strong">
+            <div
+              className="flex w-full items-center gap-1.5 rounded-md bg-active py-[4px] pr-2.5 ring-1 ring-accent/40"
+              style={{ paddingLeft: pad + 16 }}
+            >
               <span className="text-ink-faint">
                 <FolderIcon open={isOpen} />
               </span>
@@ -359,16 +380,19 @@ export function NoteTree({
                 folderMenu(folder, event.clientX, event.clientY);
               }}
               aria-expanded={isOpen}
-              className="flex min-w-0 flex-1 items-center gap-1.5 py-[7px] pr-14 pl-1 text-left text-[13.5px] text-ink/85"
+              style={{ paddingLeft: pad }}
+              className="flex min-w-0 flex-1 items-center gap-0.5 py-[4px] pr-14 text-left font-mono text-[12.5px] tracking-[-0.01em] text-ink/90"
             >
-              <span className="flex w-3.5 justify-center text-ink-faint">
-                <Chevron collapsed={!isOpen} className="h-2.5 w-2.5" />
+              <span className="flex w-4 shrink-0 justify-center text-ink-faint">
+                <Chevron collapsed={!isOpen} className="h-2.5 w-2.5 duration-200" />
               </span>
-              <span className={isOpen || isTarget ? "text-accent" : "text-ink-faint"}>
+              <span
+                className={`mr-1 transition-colors ${isOpen || isTarget || holdsActive ? "text-accent" : "text-ink-faint"}`}
+              >
                 <FolderIcon open={isOpen || isTarget} />
               </span>
               <span className="min-w-0 flex-1 truncate font-medium">{folder.name}</span>
-              <span className="text-[11.5px] tabular-nums text-ink-faint transition-opacity md:group-hover:opacity-0">
+              <span className="text-[11px] tabular-nums text-ink-faint transition-opacity md:group-hover:opacity-0">
                 {count || ""}
               </span>
             </button>
@@ -403,10 +427,27 @@ export function NoteTree({
           )}
         </div>
 
-        {isOpen && (
-          // The rule down the left is the folder's extent, like a file browser's guide.
-          <div className="mt-px ml-[13px] border-l border-line pl-1.5">{renderLevel(folder.id)}</div>
-        )}
+        {/*
+         * Always rendered, so it can slide open and shut (rows 0fr → 1fr);
+         * inert while shut, so nothing hidden can take focus or a click. The
+         * rule is the folder's indent guide, lit while the open note is inside.
+         */}
+        <div
+          className="grid transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none"
+          style={{ gridTemplateRows: isOpen ? "1fr" : "0fr" }}
+          inert={!isOpen}
+        >
+          <div className="relative min-h-0 overflow-hidden">
+            <span
+              aria-hidden
+              className={`pointer-events-none absolute inset-y-0 w-px transition-colors ${
+                holdsActive ? "bg-accent/45" : "bg-line group-hover/tree:bg-line-strong"
+              }`}
+              style={{ left: pad + 7.5 }}
+            />
+            {renderLevel(folder.id, depth + 1)}
+          </div>
+        </div>
       </li>
     );
   }
@@ -439,7 +480,7 @@ export function NoteTree({
         <div
           {...rootProps}
           onDragEnd={() => setDropTarget(null)}
-          className={`min-h-10 rounded-lg pb-6 transition-colors ${dropTarget === "root" ? "bg-accent-soft" : ""}`}
+          className={`group/tree min-h-10 rounded-lg pb-6 transition-colors ${dropTarget === "root" ? "bg-accent-soft" : ""}`}
         >
           {empty ? (
             <p className="px-2.5 py-1.5 text-[12.5px] text-ink-faint">Nothing saved yet.</p>

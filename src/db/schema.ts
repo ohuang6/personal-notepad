@@ -12,6 +12,9 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
+// Relative, not "@/": drizzle-kit loads this file without the app's path aliases.
+import { GOAL_STATUSES } from "../lib/goal-rules";
+
 /**
  * One table for every kind of note.
  *
@@ -166,3 +169,40 @@ export const images = pgTable("images", {
 });
 
 export type Image = typeof images.$inferSelect;
+
+/**
+ * Long-term goals, on their own page at /goals.
+ *
+ * A goal is a name plus a markdown body, like a note — its milestones are just
+ * `- [ ]` task lines in that body, and its progress is read out of them
+ * (`goalProgress` in `lib/goals.ts`), so there's no second list to keep in step
+ * and the text stays portable.
+ *
+ * Deleting is soft (`deleted_at`), so it can be undone and is never a loss.
+ */
+export const goals = pgTable(
+  "goals",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    title: text("title").notNull().default(""),
+    /** Why it matters, how to get there, and the milestones as task lines. */
+    content: text("content").notNull().default(""),
+    /** A free-form life area — Health, Career, Craft. Null when unfiled. */
+    area: text("area"),
+    status: text("status", { enum: GOAL_STATUSES }).notNull().default("active"),
+    /** The day it should be done by, as the writer's local date. */
+    targetDate: date("target_date", { mode: "string" }),
+    /** Set when the status first becomes `achieved`; cleared if it's reopened. */
+    achievedAt: timestamp("achieved_at", { withTimezone: true }),
+    /**
+     * Soft delete, as for notes: deleting a goal sets this and hides it, and
+     * the row stays — it can be undone, and it still goes into every backup.
+     */
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("goals_status").on(table.status)],
+);
+
+export type Goal = typeof goals.$inferSelect;

@@ -23,7 +23,7 @@ export function NoteView({ id }: { id: string }) {
     : null;
 
   useEffect(() => {
-    document.title = name ? `${name} · Notepad` : "Notepad";
+    document.title = name ? `${name} · Owen` : "Owen";
   }, [name]);
 
   if (!note) {

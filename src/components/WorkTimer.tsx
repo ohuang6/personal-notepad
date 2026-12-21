@@ -375,7 +375,7 @@ export function WorkTimer({ initialWeek }: { initialWeek: InitialWeek | null }) 
 
   return (
     <div ref={panelRef} className="relative shrink-0">
-      <header className="flex h-14 items-center gap-2 border-b border-line px-3 sm:px-5">
+      <header className="flex h-14 items-center gap-2 px-3 sm:px-5">
         <button
           type="button"
           onClick={() => setOpen(true)}
@@ -409,10 +409,10 @@ export function WorkTimer({ initialWeek }: { initialWeek: InitialWeek | null }) 
           type="button"
           onClick={toggle}
           disabled={busy || !today}
-          className={`flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[13px] transition-colors disabled:pointer-events-none disabled:opacity-40 ${
+          className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-40 ${
             running
-              ? "bg-hover text-ink hover:bg-active"
-              : "text-ink-muted hover:bg-hover hover:text-ink"
+              ? "bg-accent text-canvas shadow-sm hover:opacity-90"
+              : "border border-line-strong text-ink hover:bg-hover"
           }`}
         >
           {running ? <PauseIcon /> : <PlayIcon />}
@@ -427,7 +427,7 @@ export function WorkTimer({ initialWeek }: { initialWeek: InitialWeek | null }) 
           }}
           aria-expanded={logOpen}
           title="This week's log"
-          className={`rounded-md px-2.5 py-1.5 text-[13px] transition-colors hover:bg-hover ${
+          className={`rounded-full px-3 py-1.5 text-[13px] transition-colors hover:bg-hover ${
             logOpen ? "bg-active text-ink" : "text-ink-muted hover:text-ink"
           }`}
         >

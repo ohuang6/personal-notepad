@@ -64,6 +64,20 @@
       "when": 1791051297922,
       "tag": "0008_fresh_the_professor",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797831303190,
+      "tag": "0009_exotic_slapstick",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797834680578,
+      "tag": "0010_steep_dragon_lord",
+      "breakpoints": true
     }
   ]
 }

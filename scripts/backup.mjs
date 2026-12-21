@@ -25,6 +25,8 @@ const rows = await sql`select * from notes order by created_at desc`;
 const sessions = await sql`select * from work_sessions order by local_date, started_at`;
 const folders = await sql`select * from folders order by created_at`;
 const imageRows = await sql`select * from images order by created_at`;
+// Older databases predate the goals table; a backup should still run there.
+const goalRows = await sql`select * from goals order by created_at`.catch(() => []);
 
 const stamp = new Date().toISOString().replace(/:/g, "-").slice(0, 16);
 const dir = path.join("backups", stamp);
@@ -36,15 +38,16 @@ await fs.writeFile(
     {
       exportedAt: new Date().toISOString(),
       // 2 added work_sessions; 3 added folders (and notes.folder_id); 4 added
-      // images. A file without folders means "all top level"; without images,
-      // that there were none to copy.
-      format: 4,
+      // images; 5 added goals. A file without folders means "all top level";
+      // without images, that there were none to copy.
+      format: 5,
       count: rows.length,
       notes: rows,
       folders,
       // Each image is also written to images/ as a real file.
       images: imageRows,
       workSessions: sessions,
+      goals: goalRows,
     },
     null,
     2,
@@ -113,6 +116,25 @@ for (const row of rows) {
   await fs.writeFile(path.join(where, slug(row)), content);
 }
 
+/* Goals as markdown too, a header of their details above the body. */
+if (goalRows.length) await fs.mkdir(path.join(dir, "markdown", "goals"), { recursive: true });
+for (const goal of goalRows) {
+  const safe = (goal.title || "untitled").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 48);
+  const header = [
+    "---",
+    `title: ${JSON.stringify(goal.title)}`,
+    `status: ${goal.status}`,
+    ...(goal.area ? [`area: ${JSON.stringify(goal.area)}`] : []),
+    ...(goal.target_date ? [`target: ${new Date(goal.target_date).toISOString().slice(0, 10)}`] : []),
+    "---",
+    "",
+  ].join("\n");
+  await fs.writeFile(
+    path.join(dir, "markdown", "goals", `goal-${safe || "untitled"}-${goal.id.slice(0, 8)}.md`),
+    header + goal.content,
+  );
+}
+
 /*
  * The hours again as CSV. JSON is what a restore reads, but a year of working
  * time is the sort of thing you eventually want to look at in a spreadsheet,
@@ -141,7 +163,7 @@ const open = sessions.filter((row) => !row.ended_at).length;
 
 console.log(
   `Backed up ${rows.length} notes (${trashed} in trash), ${folders.length} folders, ` +
-    `${imageRows.length} images and ` +
+    `${imageRows.length} images, ${goalRows.length} goals and ` +
     `${sessions.length} work sessions (${(seconds / 3600).toFixed(1)}h` +
     `${open ? `, ${open} still running` : ""}) to ${dir}`,
 );

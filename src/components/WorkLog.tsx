@@ -56,7 +56,7 @@ export function WorkLog({
   }
 
   return (
-    <div className="absolute right-2 top-full z-30 mt-1 w-[min(23rem,calc(100vw-1rem))] overflow-hidden rounded-xl border border-line bg-panel shadow-lg shadow-black/5">
+    <div className="absolute right-2 top-full z-30 mt-1 w-[min(23rem,calc(100vw-1rem))] overflow-hidden rounded-2xl border border-line bg-canvas shadow-[var(--shadow)]">
       <div className="flex items-center gap-0.5 border-b border-line px-2 py-2">
         <StepButton
           direction="back"

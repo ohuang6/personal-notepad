@@ -85,7 +85,7 @@ export function ContextMenu({
       ref={menu}
       role="menu"
       style={{ left: position.x, top: position.y, boxShadow: "var(--shadow)" }}
-      className="np-pop fixed z-50 max-h-[min(420px,70vh)] min-w-[180px] max-w-[280px] overflow-y-auto rounded-lg border border-line bg-canvas p-1"
+      className="np-pop fixed z-50 max-h-[min(420px,70vh)] min-w-[180px] max-w-[280px] overflow-y-auto rounded-xl border border-line bg-canvas p-1 shadow-[var(--shadow)]"
     >
       {items.map((item) => {
         const id = item.key ?? item.label;

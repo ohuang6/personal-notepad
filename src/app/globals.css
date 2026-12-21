@@ -1,46 +1,86 @@
 @import "tailwindcss";
 
+/*
+ * Paper on a desk. The sidebar sits on the desk; whatever you're writing is a
+ * sheet laid on top of it, a shade lighter, with a soft edge. Colours are
+ * tokens so one set of components covers light and dark, and the accent is
+ * chosen in Appearance (stored per device, applied by the script in the root
+ * layout before first paint).
+ */
 :root {
-  --canvas: #fefefd;
-  --panel: #f6f5f2;
-  --line: #e9e7e2;
-  --line-strong: #d6d3cc;
-  --ink: #1d1c1a;
-  --ink-muted: #6f6d66;
-  --ink-faint: #a3a099;
-  --hover: rgba(40, 30, 10, 0.045);
-  --active: rgba(40, 30, 10, 0.075);
+  color-scheme: light;
+  --desk: #eeebe4;
+  --canvas: #fbfaf7;
+  --panel: #f2efe9;
+  --line: #e5e1d8;
+  --line-strong: #d2ccc1;
+  --ink: #1f1d1a;
+  --ink-muted: #6b675f;
+  --ink-faint: #a19c92;
+  --hover: rgba(60, 45, 20, 0.05);
+  --active: rgba(60, 45, 20, 0.085);
   --danger: #b0432c;
-  /*
-   * One accent, used sparingly: links, tags, ticked boxes, the caret, the
-   * selected note. A warm red in the family of Bear's — enough colour to make
-   * the page feel considered, not so much that it competes with the writing.
-   */
-  --accent: #d2493b;
-  --accent-soft: color-mix(in srgb, var(--accent) 11%, transparent);
-  --mark: rgba(255, 214, 92, 0.5);
-  --shadow: 0 1px 2px rgba(20, 15, 5, 0.05), 0 12px 40px -8px rgba(20, 15, 5, 0.18);
+  --mark: rgba(255, 210, 80, 0.5);
+  --shadow: 0 1px 2px rgba(40, 30, 10, 0.05), 0 18px 50px -12px rgba(40, 30, 10, 0.22);
+  --sheet-shadow: 0 0 0 1px rgba(40, 30, 10, 0.05), 0 1px 3px rgba(40, 30, 10, 0.04),
+    0 12px 32px -16px rgba(40, 30, 10, 0.16);
+
+  /* Accents come in light/dark pairs; the theme picks one of each pair. */
+  --accent-l: #4a55c9;
+  --accent-d: #9098ff;
+  --accent: var(--accent-l);
+  --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
-    --canvas: #1a1a19;
-    --panel: #151514;
-    --line: #2a2a28;
-    --line-strong: #3b3a37;
-    --ink: #e8e6e1;
-    --ink-muted: #94918a;
-    --ink-faint: #6a6862;
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --desk: #121211;
+    --canvas: #1c1c1a;
+    --panel: #242422;
+    --line: #2e2d2a;
+    --line-strong: #403e3a;
+    --ink: #ece9e3;
+    --ink-muted: #9b978f;
+    --ink-faint: #67645e;
     --hover: rgba(255, 255, 255, 0.05);
     --active: rgba(255, 255, 255, 0.085);
     --danger: #e07a63;
-    --accent: #ef6f5f;
     --mark: rgba(230, 180, 60, 0.32);
-    --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 16px 48px -8px rgba(0, 0, 0, 0.6);
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 20px 56px -10px rgba(0, 0, 0, 0.65);
+    --sheet-shadow: 0 0 0 1px rgba(255, 255, 255, 0.04), 0 16px 40px -18px rgba(0, 0, 0, 0.7);
+    --accent: var(--accent-d);
   }
 }
 
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --desk: #121211;
+  --canvas: #1c1c1a;
+  --panel: #242422;
+  --line: #2e2d2a;
+  --line-strong: #403e3a;
+  --ink: #ece9e3;
+  --ink-muted: #9b978f;
+  --ink-faint: #67645e;
+  --hover: rgba(255, 255, 255, 0.05);
+  --active: rgba(255, 255, 255, 0.085);
+  --danger: #e07a63;
+  --mark: rgba(230, 180, 60, 0.32);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 20px 56px -10px rgba(0, 0, 0, 0.65);
+  --sheet-shadow: 0 0 0 1px rgba(255, 255, 255, 0.04), 0 16px 40px -18px rgba(0, 0, 0, 0.7);
+  --accent: var(--accent-d);
+}
+
+/* Keep in step with ACCENTS in components/Appearance.tsx. */
+:root[data-accent="ember"] { --accent-l: #d2493b; --accent-d: #ef6f5f; }
+:root[data-accent="moss"] { --accent-l: #4c7a36; --accent-d: #91c46f; }
+:root[data-accent="ocean"] { --accent-l: #1d7487; --accent-d: #5cc3d6; }
+:root[data-accent="plum"] { --accent-l: #983d7a; --accent-d: #e283c3; }
+:root[data-accent="amber"] { --accent-l: #b06f12; --accent-d: #eaae45; }
+
 @theme inline {
+  --color-desk: var(--desk);
   --color-canvas: var(--canvas);
   --color-panel: var(--panel);
   --color-line: var(--line);
@@ -54,8 +94,10 @@
   --color-accent: var(--accent);
   --color-accent-soft: var(--accent-soft);
 
-  --font-sans: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto,
+  --font-sans: var(--font-inter), ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
     "Helvetica Neue", Arial, sans-serif;
+  --font-display: var(--font-fraunces), ui-serif, Georgia, "Times New Roman", serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
 }
 
 @layer base {
@@ -65,9 +107,10 @@
   }
 
   body {
-    background-color: var(--canvas);
+    background-color: var(--desk);
     color: var(--ink);
     font-family: var(--font-sans);
+    font-feature-settings: "cv11", "ss01";
     -webkit-font-smoothing: antialiased;
     overscroll-behavior: none;
   }
@@ -95,6 +138,24 @@
   ::-webkit-scrollbar-track {
     background: transparent;
   }
+
+  input[type="date"]::-webkit-calendar-picker-indicator {
+    opacity: 0.5;
+    cursor: pointer;
+  }
+}
+
+/* The sheet the page is written on. Flush on a phone, floating from md up. */
+.np-sheet {
+  background-color: var(--canvas);
+}
+
+@media (min-width: 768px) {
+  .np-sheet {
+    margin: 0.5rem 0.5rem 0.5rem 0;
+    border-radius: 1.1rem;
+    box-shadow: var(--sheet-shadow);
+  }
 }
 
 /*
@@ -105,7 +166,7 @@
 .np-editor {
   --gutter: 0px;
   --text-size: 16px;
-  --text-leading: 1.7;
+  --text-leading: 1.72;
   margin-left: calc(-1 * var(--gutter));
 }
 
@@ -132,12 +193,47 @@
   }
 }
 
+@keyframes np-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes np-slide {
+  from {
+    opacity: 0.4;
+    transform: translateX(2.5rem);
+  }
+}
+
+@keyframes np-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
 .np-pop {
   animation: np-pop 140ms cubic-bezier(0.2, 0.9, 0.3, 1);
 }
 
+.np-fade {
+  animation: np-fade 180ms ease-out;
+}
+
+.np-slide {
+  animation: np-slide 220ms cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+.np-rise {
+  animation: np-rise 360ms cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .np-pop {
+  .np-pop,
+  .np-fade,
+  .np-slide,
+  .np-rise {
     animation: none;
   }
 }

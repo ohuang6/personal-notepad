@@ -411,7 +411,7 @@ export function AppShell({
             * coming Back would rebuild it from the router's cached copy of the
             * page — text from before whatever was typed since.
             */}
-          <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
+          <main className="np-sheet flex min-w-0 flex-1 flex-col overflow-hidden">
             <div className={noteId ? "hidden" : "contents"}>{children}</div>
             {noteId && <NoteView id={noteId} />}
           </main>

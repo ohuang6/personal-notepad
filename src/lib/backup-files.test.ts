@@ -1,0 +1,112 @@
+import { describe, expect, it } from "vitest";
+
+import { buildBackupFiles, safeName, type BackupPayload } from "./backup-files";
+import { crc32, createZip } from "./zip";
+
+const IMG = "11111111-2222-3333-4444-555555555555";
+const FOLDER = "aaaaaaaa-0000-0000-0000-000000000001";
+const CHILD = "aaaaaaaa-0000-0000-0000-000000000002";
+
+function note(over: Partial<BackupPayload["notes"][number]>): BackupPayload["notes"][number] {
+  return {
+    id: crypto.randomUUID(),
+    kind: "saved",
+    content: "",
+    title: null,
+    journalDate: null,
+    folderId: null,
+    deletedAt: null,
+    createdAt: "2026-12-01T00:00:00.000Z",
+    updatedAt: "2026-12-01T00:00:00.000Z",
+    ...over,
+  };
+}
+
+const payload: BackupPayload = {
+  folders: [
+    { id: FOLDER, name: "Work", parentId: null },
+    { id: CHILD, name: "Q1: plans", parentId: FOLDER },
+  ],
+  images: [{ id: IMG, mime: "image/png" }],
+  notes: [
+    note({ kind: "scratch", content: "scratch text" }),
+    note({ content: "# Ideas\nmore", folderId: CHILD }),
+    note({ content: "# Ideas\nsecond copy", folderId: CHILD }),
+    note({ content: `look ![](/api/images/${IMG})` }),
+    note({ kind: "daily", journalDate: "2026-12-21", content: "today" }),
+    note({ content: "gone", deletedAt: "2026-12-02T00:00:00.000Z" }),
+  ],
+  goals: [
+    {
+      id: crypto.randomUUID(),
+      title: "Run a marathon",
+      content: "- [ ] 10k",
+      area: "Health",
+      status: "active",
+      targetDate: "2027-10-01",
+      achievedAt: null,
+      createdAt: "2026-12-01T00:00:00.000Z",
+      updatedAt: "2026-12-01T00:00:00.000Z",
+    },
+  ],
+};
+
+describe("buildBackupFiles", () => {
+  const files = buildBackupFiles(payload, new Map([[IMG, new Uint8Array([1, 2, 3])]]), "root");
+  const paths = files.map((file) => file.path);
+  const text = (path: string) => files.find((file) => file.path === path)?.data as string;
+
+  it("mirrors folders, files the journal by date and keeps duplicates apart", () => {
+    expect(paths).toContain("root/Scratchpad.md");
+    expect(paths).toContain("root/Notes/Work/Q1- plans/Ideas.md");
+    expect(paths).toContain("root/Notes/Work/Q1- plans/Ideas (2).md");
+    expect(paths).toContain("root/Journal/2026/12 December/2026-12-21 Monday.md");
+    expect(paths).toContain("root/Trash/gone.md");
+    expect(paths).toContain("root/Goals/In motion/Run a marathon.md");
+    expect(paths).toContain("root/images/11111111-2222-3333-4444-555555555555.png");
+    expect(paths).toContain("root/notes.json");
+  });
+
+  it("includes every note exactly once, with its text intact", () => {
+    const md = files.filter((file) => file.path.endsWith(".md") && !file.path.includes("/Goals/") && !file.path.endsWith("README.md"));
+    expect(md).toHaveLength(payload.notes.length);
+    expect(text("root/Notes/Work/Q1- plans/Ideas (2).md")).toBe("# Ideas\nsecond copy");
+  });
+
+  it("points image links at the copied files", () => {
+    expect(text("root/Notes/look.md")).toBe(`look ![](../images/${IMG}.png)`);
+  });
+
+  it("keeps the full rows in notes.json", () => {
+    expect(JSON.parse(text("root/notes.json"))).toEqual(payload);
+  });
+
+  it("writes goal details as front matter", () => {
+    expect(text("root/Goals/In motion/Run a marathon.md")).toContain('area: "Health"\ntarget: 2027-10-01');
+  });
+});
+
+describe("safeName", () => {
+  it("strips characters no filesystem accepts", () => {
+    expect(safeName('a/b:c*?"<>|d')).toBe("a-b-c-d");
+    expect(safeName("...")).toBe("Untitled");
+  });
+});
+
+describe("zip", () => {
+  it("computes the standard CRC-32", () => {
+    expect(crc32(new TextEncoder().encode("123456789"))).toBe(0xcbf43926);
+  });
+
+  it("writes a well-formed archive", () => {
+    const zip = createZip([
+      { path: "a/b.md", data: "héllo" },
+      { path: "c.bin", data: new Uint8Array([0, 255]) },
+    ]);
+    const view = new DataView(zip.buffer);
+    expect(view.getUint32(0, true)).toBe(0x04034b50);
+    const end = zip.length - 22;
+    expect(view.getUint32(end, true)).toBe(0x06054b50);
+    expect(view.getUint16(end + 10, true)).toBe(2);
+  });
+});

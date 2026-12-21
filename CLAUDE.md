@@ -98,7 +98,9 @@ route — one expression, one test, no second copy to drift.
   both foreign keys are `on delete set null` as a backstop: no folder
   operation may ever delete a note. Moves are refused if they'd put a folder
   inside itself (`canMoveFolder` in `lib/folder-tree.ts`, checked on both ends).
-- The journal is its own section and files itself: year → month → one entry
+- The journal is a page at `/journal` (`JournalPage`), not a sidebar tree; the
+  sidebar holds only notes (plus Pinned, Tags, Trash). It draws from the notes
+  already in memory, and an open entry links back to it. It files itself: year → month → one entry
   per day, derived from `journal_date` by `groupJournal` (`lib/journal.ts`).
   Those year and month folders are never stored — don't add rows for them.
   Journal entries never carry a `folder_id`; `fileIntoFolderWhere` refuses it.
@@ -108,11 +110,33 @@ route — one expression, one test, no second copy to drift.
   GIF and WebP by their magic bytes (`sniffImageType`) — never SVG. There is
   no delete path for images, on purpose: editing a note must never be able
   to destroy a file. Don't add one without a soft-delete like notes have.
-- Backups are format 4: `notes.json` includes folders and images, images are
-  also written to `images/` as files, and the `markdown/` copies mirror the
-  folder tree with image links pointed at those files. `/api/export` lists
-  images without their bytes (`imagesIncluded: false`) — Vercel caps a
-  response at 4.5 MB.
+- Backups are format 5: `notes.json` includes folders, images and goals,
+  images are also written to `images/` as files, and the `markdown/` copies
+  mirror the folder tree with image links pointed at those files.
+  `/api/export` lists images without their bytes (`imagesIncluded: false`) —
+  Vercel caps a response at 4.5 MB.
+- The in-app backup (sidebar → Back up) is built entirely in the browser and
+  is read-only: it fetches `/api/export`, then each image, lays the files out
+  with `buildBackupFiles` (`lib/backup-files.ts`: `Notes/` mirroring folders,
+  `Journal/<year>/<month>/`, `Goals/<status>/`, `Trash/`, `images/`,
+  `notes.json`) and packs them with the dependency-free zip writer in
+  `lib/zip.ts`. Chrome can also write the folder directly via
+  `showDirectoryPicker`. The last backup time is per device in localStorage.
+- Goals live in their own `goals` table at `/goals`. A goal's body is markdown
+  like a note; its milestones are the `- [ ]` lines and progress is read out of
+  them (`goalProgress` in `lib/goal-rules.ts`) — there is no milestones table.
+  Deleting is soft (`goals.deleted_at`, `softDeleteGoal`/`restoreGoal` in
+  `lib/goals.ts`), with Undo on the board; edits never reach a deleted goal
+  (`liveGoalWhere`). There is no hard delete. Empty `- [ ]` lines don't count
+  as milestones.
+  `achieved_at` is stamped the first time a goal is achieved, kept when it's
+  archived, cleared if it's reopened.
+- Look and feel: "paper on a desk" — the sidebar sits on `--desk`, the page is
+  a floating `.np-sheet`. All colours are tokens in `globals.css`; accents come
+  in light/dark pairs (`--accent-l`/`--accent-d`) selected by `data-accent`,
+  and `data-theme` forces light/dark. Both are per device, set by
+  `Appearance.tsx` and re-applied before first paint by the inline script in
+  `app/layout.tsx`. Display type is Fraunces (`font-display`), UI is Inter.
 - Dates that represent a *day* (journal entries) are computed in the browser.
   The server runs in UTC and would misfile anything written late in the evening.
 - Client components render dates only after mount, via `ClientDate`, for the
@@ -121,6 +145,9 @@ route — one expression, one test, no second copy to drift.
   into the HTML, and the client re-fetches only when the week it computes
   disagrees with the one it was handed. Treat the cookie as a hint that may be
   stale, never as the source of truth.
+- The work timer is no longer on the dashboard (it went unused). Its table,
+  API routes, components and tests are all still in place and its sessions
+  still go into backups; the notes below describe it for when it returns.
 - Working hours live in `work_sessions`, one row per block, each carrying the
   browser-local day it counts toward. The week's total is a `SUM` over the seven
   days of whichever week the browser says it is — there is no counter and

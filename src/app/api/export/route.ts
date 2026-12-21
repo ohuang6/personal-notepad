@@ -2,12 +2,12 @@ import { asc, desc } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
 import { getDb } from "@/db";
-import { folders, images, notes, workSessions } from "@/db/schema";
+import { folders, goals, images, notes, workSessions } from "@/db/schema";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Every note, folder and recorded hour, every column, including the notes in the
+ * Every note, folder, goal and recorded hour, every column, including the notes in the
  * trash — a complete copy of the database that can be read without this app and
  * restored into a new one. Downloaded rather than rendered, so it works from any
  * device, which is the point: a backup you can only take at your desk is one you
@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   const db = getDb();
 
-  const [rows, folderRows, imageRows, sessions] = await db.batch([
+  const [rows, folderRows, imageRows, sessions, goalRows] = await db.batch([
     db.select().from(notes).orderBy(desc(notes.createdAt)),
     db.select().from(folders).orderBy(asc(folders.createdAt)),
     // Without the pictures themselves: Vercel caps a response at 4.5 MB, which
@@ -33,19 +33,22 @@ export async function GET() {
       .from(images)
       .orderBy(asc(images.createdAt)),
     db.select().from(workSessions).orderBy(asc(workSessions.localDate), asc(workSessions.startedAt)),
+    db.select().from(goals).orderBy(asc(goals.createdAt)),
   ]);
 
   const payload = {
     exportedAt: new Date().toISOString(),
-    // 2 added work_sessions; 3 added folders; 4 added images. The same format
-    // as `npm run backup`, except that images here are listed, not included.
-    format: 4,
+    // 2 added work_sessions; 3 added folders; 4 added images; 5 added goals.
+    // The same format as `npm run backup`, except that images here are
+    // listed, not included — the in-app backup fetches them one by one.
+    format: 5,
     count: rows.length,
     notes: rows,
     folders: folderRows,
     images: imageRows,
     imagesIncluded: false,
     workSessions: sessions,
+    goals: goalRows,
   };
 
   const stamp = new Date().toISOString().slice(0, 10);

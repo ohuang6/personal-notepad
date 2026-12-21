@@ -5,7 +5,8 @@ import { tags } from "@lezer/highlight";
 
 import { highlightTag } from "./syntax";
 
-const MONO = "ui-monospace, 'SF Mono', SFMono-Regular, Menlo, monospace";
+const MONO = "var(--font-mono)";
+const DISPLAY = "var(--font-display)";
 
 /** One marker's width — a bullet, a checkbox or "10." sits in a box this wide. */
 const MARKER = "1.55em";
@@ -45,8 +46,10 @@ const base = EditorView.theme({
 
   /* Headings: weight and size do the work, and a little air above each. */
   ".cm-line.cm-h": { position: "relative", fontWeight: "650", letterSpacing: "-0.012em" },
-  ".cm-line.cm-h1": { fontSize: "1.6em", lineHeight: "1.3", paddingTop: "0.55em", paddingBottom: "0.1em" },
-  ".cm-line.cm-h2": { fontSize: "1.3em", lineHeight: "1.38", paddingTop: "0.5em", paddingBottom: "0.05em" },
+  // The big headings are set in the display serif, like the page titles.
+  ".cm-line.cm-h1, .cm-line.cm-h2": { fontFamily: DISPLAY, fontWeight: "560", letterSpacing: "-0.018em" },
+  ".cm-line.cm-h1": { fontSize: "1.75em", lineHeight: "1.25", paddingTop: "0.55em", paddingBottom: "0.1em" },
+  ".cm-line.cm-h2": { fontSize: "1.38em", lineHeight: "1.35", paddingTop: "0.5em", paddingBottom: "0.05em" },
   ".cm-line.cm-h3": { fontSize: "1.1em", lineHeight: "1.5", paddingTop: "0.4em" },
   ".cm-line.cm-h4, .cm-line.cm-h5, .cm-line.cm-h6": { paddingTop: "0.3em" },
   ".cm-line.cm-h5, .cm-line.cm-h6": { color: "var(--ink-muted)" },

@@ -54,7 +54,16 @@ export type NoteRowProps = {
   meta?: string;
   /** Hides the document icon, for rows whose place in a list already says what they are. */
   bare?: boolean;
+  /**
+   * Depth in the notes tree. When set, the row is drawn as a file in an
+   * explorer: indented to sit under its folder's icon, monospaced, `.md`.
+   */
+  depth?: number;
 };
+
+/** Explorer geometry, shared with NoteTree so files line up under folders. */
+export const TREE_INDENT = 14;
+export const TREE_PAD = 6;
 
 export function NoteRow({
   note,
@@ -68,13 +77,18 @@ export function NoteRow({
   draggable = false,
   meta,
   bare = false,
+  depth,
 }: NoteRowProps) {
+  const tree = depth !== undefined;
   const href = `/n/${note.id}`;
   const displayTitle = noteTitle(note);
 
   if (renaming) {
     return (
-      <div className="rounded-lg bg-active px-2.5 py-[7px] ring-1 ring-line-strong">
+      <div
+        className="rounded-md bg-active py-[5px] pr-2.5 ring-1 ring-accent/40"
+        style={{ paddingLeft: tree ? TREE_PAD + depth * TREE_INDENT + 16 : 10 }}
+      >
         <RenameInput
           initial={displayTitle}
           label="Note name"
@@ -106,23 +120,39 @@ export function NoteRow({
           openMenu(note, event.clientX, event.clientY);
         }}
         aria-current={active ? "page" : undefined}
-        className={`flex items-center gap-2 rounded-lg py-[7px] pr-8 pl-2.5 outline-none transition-colors focus-visible:ring-1 focus-visible:ring-accent/40 ${
-          active ? "bg-active text-ink" : "text-ink/85 hover:bg-hover"
+        style={tree ? { paddingLeft: TREE_PAD + depth * TREE_INDENT + 16 } : undefined}
+        className={`relative flex items-center outline-none transition-colors focus-visible:ring-1 focus-visible:ring-accent/40 ${
+          tree ? "gap-1.5 rounded-md py-[4px] pr-8" : "gap-2 rounded-lg py-[7px] pr-8 pl-2.5"
+        } ${
+          active
+            ? tree
+              ? "bg-accent-soft text-ink before:absolute before:inset-y-1 before:left-0 before:w-[2px] before:rounded-full before:bg-accent"
+              : "bg-canvas text-ink shadow-[0_1px_2px_rgba(0,0,0,0.06)]"
+            : "text-ink/85 hover:bg-hover"
         } ${note.deletedAt ? "opacity-55" : ""}`}
       >
         {note.pinnedAt ? (
           <PinIcon className="h-3 w-3 shrink-0 text-accent" />
+        ) : tree ? (
+          <MarkdownFileIcon active={active} />
         ) : (
           !bare && note.kind === "saved" && <DocIcon />
         )}
-        <span className="min-w-0 flex-1 truncate text-[13.5px]">{displayTitle}</span>
+        {tree ? (
+          <span className="min-w-0 flex-1 truncate font-mono text-[12.5px] tracking-[-0.01em]">
+            {displayTitle}
+            <span className="text-ink-faint/70">.md</span>
+          </span>
+        ) : (
+          <span className="min-w-0 flex-1 truncate text-[13.5px]">{displayTitle}</span>
+        )}
         {meta && (
           <span className="shrink-0 text-[11.5px] text-ink-faint transition-opacity md:group-hover:opacity-0">
             {meta}
           </span>
         )}
         {/* A journal entry's title already is its date. */}
-        {showDate && !meta && note.kind !== "daily" && (
+        {showDate && !tree && !meta && note.kind !== "daily" && (
           <span className="shrink-0 text-[11.5px] text-ink-faint tabular-nums transition-opacity md:group-hover:opacity-0">
             <ClientDate iso={note.updatedAt} variant="short" />
           </span>
@@ -228,7 +258,7 @@ export function SectionHeader({
         type="button"
         onClick={onToggle}
         aria-expanded={!collapsed}
-        className="flex min-w-0 flex-1 items-center gap-1 rounded-md px-1.5 py-1 text-[11px] font-medium tracking-[0.07em] text-ink-faint uppercase transition-colors hover:text-ink"
+        className="flex min-w-0 flex-1 items-center gap-1 rounded-md px-1.5 py-1 text-[10.5px] font-semibold tracking-[0.12em] text-ink-faint uppercase transition-colors hover:text-ink"
       >
         {label}
         <Chevron collapsed={collapsed} />
@@ -312,6 +342,22 @@ export function NewFolderIcon() {
         strokeLinejoin="round"
       />
       <path d="M12 10v4M10 12h4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** The markdown mark, small — a note is a .md file in the explorer. */
+function MarkdownFileIcon({ active }: { active: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      className={`h-[14px] w-[14px] shrink-0 transition-colors ${active ? "text-accent" : "text-accent/55"}`}
+      fill="none"
+      aria-hidden="true"
+    >
+      <rect x="1.5" y="3.5" width="13" height="9" rx="2" stroke="currentColor" strokeWidth="1.2" />
+      <path d="M4 10V6l1.5 1.8L7 6v4" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M11 6v3.6M9.6 8.4 11 9.8l1.4-1.4" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
