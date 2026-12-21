@@ -15,6 +15,8 @@ export type BackupNote = {
   title: string | null;
   journalDate: string | null;
   folderId: string | null;
+  /** Set on a note attached to a goal; it's filed beside that goal. */
+  goalId?: string | null;
   deletedAt: string | null;
   createdAt: string;
   updatedAt: string;
@@ -154,8 +156,17 @@ export function buildBackupFiles(
     return parts;
   }
 
+  function goalDir(goal: BackupGoal): string[] {
+    const statusDir = { active: "In motion", paused: "Paused", achieved: "Achieved", archived: "Archived" }[
+      goal.status
+    ] ?? safeName(goal.status);
+    return ["Goals", goal.deletedAt ? "Deleted" : statusDir];
+  }
+  const goalsById = new Map((payload.goals ?? []).map((goal) => [goal.id, goal]));
+
   for (const note of payload.notes) {
     const modified = new Date(note.updatedAt);
+    const goal = note.goalId ? goalsById.get(note.goalId) : undefined;
     let dir: string[];
     let name: string;
 
@@ -169,6 +180,9 @@ export function buildBackupFiles(
       const [y, m] = note.journalDate.split("-").map(Number);
       dir = ["Journal", String(y), `${String(m).padStart(2, "0")} ${MONTHS[m - 1]}`];
       name = safeName(note.title ?? journalName(note.journalDate));
+    } else if (goal) {
+      dir = [...goalDir(goal), `${safeName(goal.title, "Untitled goal")} - notes`];
+      name = safeName(note.title ?? firstLine(note.content));
     } else {
       dir = ["Notes", ...folderPath(note.folderId)];
       name = safeName(note.title ?? firstLine(note.content));
@@ -178,10 +192,7 @@ export function buildBackupFiles(
   }
 
   for (const goal of payload.goals ?? []) {
-    const statusDir = { active: "In motion", paused: "Paused", achieved: "Achieved", archived: "Archived" }[
-      goal.status
-    ] ?? safeName(goal.status);
-    const dir = ["Goals", goal.deletedAt ? "Deleted" : statusDir];
+    const dir = goalDir(goal);
     const header = [
       "---",
       `title: ${JSON.stringify(goal.title)}`,
@@ -254,9 +265,9 @@ export function buildBackupFiles(
       "",
       `Taken ${new Date().toString()}.`,
       "",
-      `- ${live.filter((n) => n.kind === "saved").length} notes in \`Notes/\`, filed in their folders`,
+      `- ${live.filter((n) => n.kind === "saved" && !(n.goalId && goalsById.has(n.goalId))).length} notes in \`Notes/\`, filed in their folders`,
       `- ${live.filter((n) => n.kind === "daily").length} journal entries in \`Journal/<year>/<month>/\``,
-      `- ${(payload.goals ?? []).length} goals in \`Goals/\` (deleted ones in \`Goals/Deleted/\`)`,
+      `- ${(payload.goals ?? []).length} goals in \`Goals/\` (deleted ones in \`Goals/Deleted/\`), each goal's notes in a \`<goal> - notes/\` folder beside it`,
       `- ${(payload.habits ?? []).length} habits in \`Habits/\`, each with every day it was done`,
       `- ${payload.notes.length - live.length} notes from the trash in \`Trash/\``,
       `- ${payload.images.length - missing} images in \`images/\`${missing ? ` (${missing} could not be fetched)` : ""}`,

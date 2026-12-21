@@ -41,10 +41,10 @@ export async function GET() {
   const payload = {
     exportedAt: new Date().toISOString(),
     // 2 added work_sessions; 3 added folders; 4 added images; 5 added goals;
-    // 6 added habits and habitChecks.
+    // 6 added habits and habitChecks; 7 added notes.goalId.
     // The same format as `npm run backup`, except that images here are
     // listed, not included — the in-app backup fetches them one by one.
-    format: 6,
+    format: 7,
     count: rows.length,
     notes: rows,
     folders: folderRows,

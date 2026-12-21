@@ -68,7 +68,8 @@ export function Sidebar() {
   const live = useMemo(() => notes.filter((note) => note.deletedAt === null), [notes]);
   const pinned = live.filter((note) => note.pinnedAt !== null);
   // Pinned notes stay in their folder or month too; Pinned is a shortcut, not a place.
-  const saved = live.filter((note) => note.kind === "saved");
+  // A goal's notes live on the goal (and come back here if the goal is deleted).
+  const saved = live.filter((note) => note.kind === "saved" && note.goalId === null);
   const moveTargets = useMoveNoteTargets();
   const trashed = notes.filter((note) => note.deletedAt !== null);
   // An open journal entry lights up the Journal link, as it used to light its own row.

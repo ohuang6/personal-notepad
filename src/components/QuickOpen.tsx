@@ -175,7 +175,12 @@ export function QuickOpen({ initialQuery, onClose }: { initialQuery: string; onC
                         {item.note.kind === "daily" ? <CalendarIcon /> : <NoteIcon />}
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[14px] text-ink">{item.title}</span>
+                        <span className="block truncate text-[14px] text-ink">
+                          {item.title}
+                          {item.note.goalId && (
+                            <span className="text-ink-faint"> · {item.note.goalTitle || "Untitled goal"}</span>
+                          )}
+                        </span>
                         {item.snippet && (
                           <span className="mt-0.5 block truncate text-[12.5px] text-ink-muted">
                             {item.snippet.before}

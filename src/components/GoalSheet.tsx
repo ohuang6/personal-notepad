@@ -1,7 +1,10 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+
+import { deriveTitle, plainLine, relativeTime } from "@/lib/format";
 
 import {
   daysUntil,
@@ -12,7 +15,9 @@ import {
   type GoalSummary,
 } from "@/lib/goal-rules";
 
-import { useSidebar } from "./AppShell";
+import { useNotes, useSidebar, type NoteSummary } from "./AppShell";
+import { ContextMenu, type MenuItem } from "./ContextMenu";
+import { DotsIcon } from "./SidebarRows";
 import { areaHue, Ring } from "./GoalBits";
 
 const MarkdownEditor = dynamic(() => import("./MarkdownEditor").then((m) => m.MarkdownEditor), {
@@ -22,13 +27,15 @@ const MarkdownEditor = dynamic(() => import("./MarkdownEditor").then((m) => m.Ma
 const AUTOSAVE_DELAY = 600;
 const RETRY_DELAY = 5000;
 
-const STATUSES: { status: GoalStatus; label: string }[] = [
-  { status: "active", label: "In motion" },
-  { status: "achieved", label: "Achieved" },
-  { status: "archived", label: "Archived" },
+const STATUSES: { status: GoalStatus; label: string; hint: string }[] = [
+  { status: "active", label: "In motion", hint: "Working towards it" },
+  { status: "achieved", label: "Achieved", hint: "Done — remembers the date" },
+  { status: "archived", label: "Archived", hint: "Set aside, not deleted" },
 ];
 
 type Text = { title: string; content: string };
+
+export type GoalView = "plan" | "notes";
 
 /**
  * One goal, open for editing, in a sheet over the board.
@@ -45,7 +52,8 @@ export function GoalSheet({
   onChange,
   onError,
   onClose,
-  onDelete,
+  onRequestDelete,
+  initialView = "plan",
 }: {
   goal: GoalSummary;
   areas: string[];
@@ -53,7 +61,9 @@ export function GoalSheet({
   onChange: (goal: GoalSummary) => void;
   onError: (message: string) => void;
   onClose: () => void;
-  onDelete: () => void;
+  /** Asks the board to confirm (by typing the name) and delete. */
+  onRequestDelete: () => void;
+  initialView?: GoalView;
 }) {
   const draftKey = `np:goal-draft:${goal.id}`;
   const [loaded] = useState<Text>({ title: goal.title, content: goal.content });
@@ -64,6 +74,26 @@ export function GoalSheet({
   const [saveState, setSaveState] = useState<"saved" | "dirty" | "saving" | "error">("saved");
   const [notice, setNotice] = useState<string | null>(null);
   const { openSearch } = useSidebar();
+  const { notes, openNote, createGoalNote, refresh } = useNotes();
+  const [menu, setMenu] = useState<{ items: MenuItem[]; x: number; y: number } | null>(null);
+  // The last note sent to the Trash from here, for Undo.
+  const [trashed, setTrashed] = useState<NoteSummary | null>(null);
+  useEffect(() => {
+    if (!trashed) return;
+    const timer = setTimeout(() => setTrashed(null), 8000);
+    return () => clearTimeout(timer);
+  }, [trashed]);
+  const [view, setView] = useState<GoalView>(initialView);
+  const sheetRef = useRef<HTMLDivElement>(null);
+
+  // The goal's own notes, most recently edited first. Trashed ones are in Trash.
+  const goalNotes = useMemo(
+    () =>
+      notes
+        .filter((note) => note.goalId === goal.id && note.deletedAt === null)
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+    [notes, goal.id],
+  );
 
   const textRef = useRef(loaded);
   const savedRef = useRef(loaded);
@@ -174,19 +204,51 @@ export function GoalSheet({
     onChangeRef.current({ ...updated, title: textRef.current.title, content: textRef.current.content });
   }
 
-  // Delete asks twice: the first click arms it, the second deletes.
-  const [armed, setArmed] = useState(false);
-  useEffect(() => {
-    if (!armed) return;
-    const timer = setTimeout(() => setArmed(false), 3000);
-    return () => clearTimeout(timer);
-  }, [armed]);
-
-  async function remove() {
+  async function requestDelete() {
     // Land any pending typing first, so a restored goal comes back whole.
     await flush();
-    window.localStorage.removeItem(draftKey);
-    onDelete();
+    onRequestDelete();
+  }
+
+  /** To the Trash, like any note — restorable from there, or with Undo here. */
+  async function trashNote(note: NoteSummary) {
+    const response = await fetch(`/api/notes/${note.id}`, { method: "DELETE" }).catch(() => null);
+    if (!response?.ok) {
+      onError("Couldn't delete that note — try again");
+      return;
+    }
+    await refresh();
+    setTrashed(note);
+  }
+
+  async function restoreNote(note: NoteSummary) {
+    setTrashed(null);
+    const response = await fetch(`/api/notes/${note.id}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ restore: true }),
+    }).catch(() => null);
+    if (!response?.ok) {
+      onError("Couldn't restore that note — it's in the Trash");
+      return;
+    }
+    await refresh();
+  }
+
+  function noteMenu(note: NoteSummary, x: number, y: number) {
+    setMenu({
+      x,
+      y,
+      items: [
+        { label: "Open", onSelect: () => openNote(note.id) },
+        { label: "Move to trash", danger: true, separated: true, onSelect: () => void trashNote(note) },
+      ],
+    });
+  }
+
+  async function newNote() {
+    await flush();
+    if (!(await createGoalNote(goal.id))) onError("Couldn't create a note — are you online?");
   }
 
   function addMilestone() {
@@ -202,6 +264,10 @@ export function GoalSheet({
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
+      // The sheet stays mounted (hidden) while one of its notes is open; keys
+      // pressed in that note aren't meant for it.
+      if (!sheetRef.current?.getClientRects().length) return;
+      if (event.defaultPrevented) return;
       if (event.key === "Escape") close();
       if ((event.metaKey || event.ctrlKey) && event.key === "s") {
         event.preventDefault();
@@ -225,6 +291,7 @@ export function GoalSheet({
       />
 
       <div
+        ref={sheetRef}
         role="dialog"
         aria-label={text.title || "Goal"}
         className="np-slide relative flex h-full w-full max-w-[44rem] flex-col border-l border-line bg-canvas shadow-[var(--shadow)] sm:rounded-l-3xl"
@@ -244,12 +311,10 @@ export function GoalSheet({
           {notice && <span className="text-[12px] text-danger">{notice}</span>}
           <button
             type="button"
-            onClick={() => (armed ? void remove() : setArmed(true))}
-            className={`rounded-md px-2 py-1 text-[12.5px] transition-colors ${
-              armed ? "bg-danger/10 text-danger" : "text-ink-faint hover:bg-hover hover:text-danger"
-            }`}
+            onClick={() => void requestDelete()}
+            className="rounded-md px-2 py-1 text-[12.5px] text-ink-faint transition-colors hover:bg-hover hover:text-danger"
           >
-            {armed ? "Click again to delete" : "Delete"}
+            Delete
           </button>
           {saveState === "error" ? (
             <span className="text-[12px] text-danger" role="status">
@@ -287,6 +352,16 @@ export function GoalSheet({
           </div>
 
           <div className="mt-4 flex flex-wrap items-center gap-2 text-[13px]">
+            <StatusTag
+              status={status}
+              onChange={(next) => {
+                if (next === status) return;
+                const previous = status;
+                setStatus(next);
+                void setField({ status: next }, () => setStatus(previous));
+              }}
+            />
+
             <label className="flex items-center gap-2 rounded-full border border-line px-3 py-1.5 focus-within:border-line-strong">
               <span
                 className="h-2 w-2 shrink-0 rounded-full"
@@ -336,56 +411,293 @@ export function GoalSheet({
             </label>
           </div>
 
-          <div className="mt-3 flex w-fit max-w-full gap-0.5 overflow-x-auto rounded-full bg-panel p-1">
-            {STATUSES.map((option) => (
-              <button
-                key={option.status}
-                type="button"
-                onClick={() => {
-                  if (option.status === status) return;
-                  const previous = status;
-                  setStatus(option.status);
-                  void setField({ status: option.status }, () => setStatus(previous));
-                }}
-                className={`shrink-0 rounded-full px-3 py-1 text-[12.5px] transition-colors ${
-                  option.status === status
-                    ? option.status === "achieved"
-                      ? "bg-accent text-canvas"
-                      : "bg-canvas text-ink shadow-sm"
-                    : "text-ink-muted hover:text-ink"
-                }`}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
 
-          <div className="mt-6 flex items-center gap-3">
-            <div className="h-px flex-1 bg-line" />
+          <div className="mt-6 flex items-center gap-3 border-b border-line">
+            <div role="tablist" aria-label="Goal sections" className="-mb-px flex gap-5">
+              {(
+                [
+                  { id: "plan", label: "Plan", count: progress.total || null },
+                  { id: "notes", label: "Notes", count: goalNotes.length || null },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={view === tab.id}
+                  onClick={() => setView(tab.id)}
+                  className={`flex items-center gap-1.5 border-b-2 pb-2.5 text-[13.5px] transition-colors ${
+                    view === tab.id
+                      ? "border-ink font-medium text-ink"
+                      : "border-transparent text-ink-muted hover:text-ink"
+                  }`}
+                >
+                  {tab.label}
+                  {tab.count !== null && (
+                    <span className="text-[11.5px] tabular-nums text-ink-faint">{tab.count}</span>
+                  )}
+                </button>
+              ))}
+            </div>
+            <div className="flex-1" />
             <button
               type="button"
-              onClick={addMilestone}
-              className="flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-[12.5px] text-ink-muted transition-colors hover:border-line-strong hover:text-ink"
+              onClick={view === "plan" ? addMilestone : () => void newNote()}
+              className="mb-2 flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-[12.5px] text-ink-muted transition-colors hover:border-line-strong hover:text-ink"
             >
-              <span className="h-[9px] w-[9px] rounded-[3px] border-[1.5px] border-current" />
-              Add milestone
+              {view === "plan" ? (
+                <span className="h-[9px] w-[9px] rounded-[3px] border-[1.5px] border-current" />
+              ) : (
+                <svg viewBox="0 0 16 16" className="h-3 w-3" fill="none" aria-hidden="true">
+                  <path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+                </svg>
+              )}
+              {view === "plan" ? "Add milestone" : "New note"}
             </button>
           </div>
         </div>
 
-        <div className="min-h-0 flex-1 px-6 pt-5 sm:px-10">
-          <div className="np-editor relative h-full">
-            <MarkdownEditor
-              value={text.content}
-              onChange={(content) => edit({ content })}
-              placeholder="Goal description"
-              autoFocus={!!goal.title}
-              onTag={(tag) => openSearch(`#${tag}`)}
-              onNotice={setNotice}
-            />
+        {view === "plan" ? (
+          <div className="min-h-0 flex-1 px-6 pt-5 sm:px-10">
+            <div className="np-editor relative h-full">
+              <MarkdownEditor
+                value={text.content}
+                onChange={(content) => edit({ content })}
+                placeholder="Goal description"
+                autoFocus={!!goal.title && initialView === "plan"}
+                onTag={(tag) => openSearch(`#${tag}`)}
+                onNotice={setNotice}
+              />
+            </div>
           </div>
-        </div>
+        ) : (
+          <GoalNotes notes={goalNotes} onOpen={openNote} onMenu={noteMenu} onCreate={() => void newNote()} />
+        )}
+
+        {trashed && (
+          <div className="np-pop absolute bottom-5 left-1/2 z-10 flex -translate-x-1/2 items-center gap-3 rounded-full bg-ink py-2 pr-2 pl-4 text-[13px] text-canvas shadow-[var(--shadow)]">
+            <span className="max-w-[16rem] truncate">
+              Moved “{trashed.title ?? deriveTitle(trashed.content)}” to Trash
+            </span>
+            <button
+              type="button"
+              onClick={() => void restoreNote(trashed)}
+              className="rounded-full bg-canvas/15 px-3 py-1 font-medium transition-colors hover:bg-canvas/25"
+            >
+              Undo
+            </button>
+          </div>
+        )}
+
+        {menu &&
+          createPortal(
+            <ContextMenu key={`${menu.x}:${menu.y}`} x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />,
+            document.body,
+          )}
       </div>
+    </div>
+  );
+}
+
+/**
+ * The notes attached to a goal — research, findings, anything that isn't the
+ * plan itself. Each one is a full note: it opens in the editor, keeps its
+ * history, and goes to the Trash like any other.
+ */
+function GoalNotes({
+  notes,
+  onOpen,
+  onMenu,
+  onCreate,
+}: {
+  notes: NoteSummary[];
+  onOpen: (id: string) => void;
+  onMenu: (note: NoteSummary, x: number, y: number) => void;
+  onCreate: () => void;
+}) {
+  if (notes.length === 0) {
+    return (
+      <div className="min-h-0 flex-1 overflow-y-auto px-6 pt-6 sm:px-10">
+        <button
+          type="button"
+          onClick={onCreate}
+          className="w-full rounded-2xl border border-dashed border-line-strong px-6 py-10 text-center transition-colors hover:bg-hover"
+        >
+          <span className="block font-display text-[17px] text-ink">Keep what you learn here</span>
+          <span className="mx-auto mt-1.5 block max-w-[24rem] text-[13px] leading-relaxed text-balance text-ink-muted">
+            Research, findings, links, reflections — anything that belongs to this goal but isn&apos;t the plan.
+          </span>
+          <span className="mt-4 inline-block rounded-full border border-line-strong px-3.5 py-1 text-[12.5px] text-ink">
+            Write the first note
+          </span>
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <ul className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-10 sm:px-8">
+      {notes.map((note) => {
+        const title = note.title ?? deriveTitle(note.content);
+        const lines = note.content.split("\n").map(plainLine).filter(Boolean);
+        const preview = (note.title ? lines[0] : lines[1]) ?? "";
+        return (
+          <li key={note.id} className="group relative">
+            <button
+              type="button"
+              onClick={() => onOpen(note.id)}
+              onContextMenu={(event) => {
+                event.preventDefault();
+                onMenu(note, event.clientX, event.clientY);
+              }}
+              className="flex w-full items-start gap-3 rounded-xl py-3 pr-10 pl-2 text-left transition-colors hover:bg-hover"
+            >
+              <svg viewBox="0 0 16 16" className="mt-[3px] h-4 w-4 shrink-0 text-ink-faint" fill="none" aria-hidden="true">
+                <path d="M4 2.5h5.5L12.5 5.5V13a.5.5 0 0 1-.5.5H4a.5.5 0 0 1-.5-.5V3a.5.5 0 0 1 .5-.5Z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+                <path d="M6 8h4.5M6 10.5h3" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+              </svg>
+              <span className="min-w-0 flex-1">
+                <span className={`block truncate text-[14.5px] ${note.content.trim() || note.title ? "text-ink" : "text-ink-faint"}`}>
+                  {note.content.trim() || note.title ? title : "Empty note"}
+                </span>
+                {preview && <span className="mt-0.5 block truncate text-[12.5px] text-ink-muted">{preview}</span>}
+              </span>
+              <span className="mt-[3px] shrink-0 text-[11.5px] text-ink-faint" suppressHydrationWarning>
+                {relativeTime(note.updatedAt)}
+              </span>
+            </button>
+            <button
+              type="button"
+              aria-label={`Actions for ${note.title ?? deriveTitle(note.content)}`}
+              onClick={(event) => {
+                const rect = event.currentTarget.getBoundingClientRect();
+                onMenu(note, rect.right - 180, rect.bottom + 4);
+              }}
+              className="absolute top-2.5 right-1.5 rounded-lg p-1 text-ink-faint transition-colors hover:bg-active hover:text-ink"
+            >
+              <DotsIcon />
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** The mark each status wears, on the tag and in its menu. */
+function StatusMark({ status }: { status: GoalStatus }) {
+  if (status === "achieved") {
+    return (
+      <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 shrink-0" fill="none" aria-hidden="true">
+        <circle cx="8" cy="8" r="6.5" fill="currentColor" />
+        <path d="m5.3 8.2 1.9 1.9 3.6-3.8" stroke="var(--canvas)" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    );
+  }
+  if (status === "archived") {
+    return (
+      <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 shrink-0" fill="none" aria-hidden="true">
+        <rect x="2.5" y="3" width="11" height="3" rx="1" stroke="currentColor" strokeWidth="1.3" />
+        <path d="M3.5 6v6a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1V6M6.5 8.5h3" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  // In motion: a live dot with a soft halo.
+  return (
+    <span className="relative flex h-3.5 w-3.5 shrink-0 items-center justify-center">
+      <span className="absolute h-3.5 w-3.5 rounded-full bg-accent opacity-20" />
+      <span className="h-[7px] w-[7px] rounded-full bg-accent" />
+    </span>
+  );
+}
+
+const TAG_STYLE: Record<GoalStatus, string> = {
+  active: "border-line text-ink hover:border-line-strong",
+  paused: "border-line text-ink hover:border-line-strong",
+  achieved: "border-transparent bg-accent-soft text-accent",
+  archived: "border-dashed border-line-strong text-ink-muted hover:text-ink",
+};
+
+/**
+ * A goal's status as a tag — what it *is*, not a place to switch to. Click to
+ * change it from a small menu.
+ */
+function StatusTag({ status, onChange }: { status: GoalStatus; onChange: (status: GoalStatus) => void }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  // Old "paused" goals read as in motion, as they do on the board.
+  const shown = status === "paused" ? "active" : status;
+  const current = STATUSES.find((option) => option.status === shown)!;
+
+  useEffect(() => {
+    if (!open) return;
+    function onPointer(event: PointerEvent) {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      // Close the menu, not the sheet behind it.
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      setOpen(false);
+    }
+    document.addEventListener("pointerdown", onPointer);
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, [open]);
+
+  return (
+    <div ref={root} className="relative">
+      <button
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+        className={`flex items-center gap-2 rounded-full border px-3 py-1.5 font-medium transition-colors ${TAG_STYLE[shown]}`}
+      >
+        <StatusMark status={shown} />
+        {current.label}
+        <svg viewBox="0 0 16 16" className="-mr-0.5 h-3 w-3 opacity-50" fill="none" aria-hidden="true">
+          <path d="m4.5 6.5 3.5 3.5 3.5-3.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+
+      {open && (
+        <div
+          role="menu"
+          className="np-pop absolute top-full left-0 z-50 mt-1.5 w-[15rem] rounded-xl border border-line bg-canvas p-1 shadow-[var(--shadow)]"
+        >
+          {STATUSES.map((option) => (
+            <button
+              key={option.status}
+              type="button"
+              role="menuitemradio"
+              aria-checked={option.status === shown}
+              onClick={() => {
+                setOpen(false);
+                onChange(option.status);
+              }}
+              className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-hover"
+            >
+              <span className={option.status === "archived" ? "text-ink-muted" : "text-accent"}>
+                <StatusMark status={option.status} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[13px] text-ink">{option.label}</span>
+                <span className="block text-[11.5px] text-ink-faint">{option.hint}</span>
+              </span>
+              {option.status === shown && (
+                <svg viewBox="0 0 16 16" className="h-3.5 w-3.5 text-ink-muted" fill="none" aria-hidden="true">
+                  <path d="m3.5 8.5 3 3 6-6.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

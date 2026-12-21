@@ -110,7 +110,7 @@ route — one expression, one test, no second copy to drift.
   GIF and WebP by their magic bytes (`sniffImageType`) — never SVG. There is
   no delete path for images, on purpose: editing a note must never be able
   to destroy a file. Don't add one without a soft-delete like notes have.
-- Backups are format 6: `notes.json` includes folders, images, goals, habits
+- Backups are format 7 (7 added `notes.goal_id`): `notes.json` includes folders, images, goals, habits
   and habit check-ins,
   images are also written to `images/` as files, and the `markdown/` copies
   mirror the folder tree with image links pointed at those files.
@@ -132,6 +132,17 @@ route — one expression, one test, no second copy to drift.
   as milestones.
   `achieved_at` is stamped the first time a goal is achieved, kept when it's
   archived, cleared if it's reopened.
+- A goal's notes (research, findings) are ordinary `saved` notes with
+  `notes.goal_id` set, so they get history, conflicts and the Trash for free.
+  They're listed on the goal sheet's Notes tab (⋯ → Move to trash, with Undo;
+  the sidebar's Trash restores them to the goal), not in the sidebar, and never
+  in a folder (`fileIntoFolderWhere` refuses them). `listSidebar` reports
+  `goalId` only while the goal is live: delete a goal and its notes fall back
+  into the sidebar instead of vanishing with it; restore it and they return.
+  Backups file them in `Goals/<status>/<goal> - notes/`.
+- Deleting a goal needs its name typed (`ConfirmByTyping`), from the sheet
+  and from the card menu alike. Keep it that way — it's what the user asked
+  for, so a misclick can't delete a goal.
 - Look and feel: "paper on a desk" — the sidebar sits on `--desk`, the page is
   a floating `.np-sheet`. All colours are tokens in `globals.css`; accents come
   in light/dark pairs (`--accent-l`/`--accent-d`) selected by `data-accent`,

@@ -3,7 +3,7 @@ import "server-only";
 import { and, desc, eq, inArray, isNotNull, isNull, ne, notInArray, sql, type SQL } from "drizzle-orm";
 
 import { getDb } from "@/db";
-import { folders, noteRevisions, notes, SINGLETON_KINDS, type Note } from "@/db/schema";
+import { folders, goals, noteRevisions, notes, SINGLETON_KINDS, type Note } from "@/db/schema";
 import { type FolderSummary } from "@/lib/folder-tree";
 
 export type NoteKind = "scratch" | "saved" | "daily";
@@ -36,6 +36,13 @@ export type NoteSummary = {
   content: string;
   journalDate: string | null;
   folderId: string | null;
+  /**
+   * The live goal this note belongs to. Null when it has none — or when its
+   * goal has been deleted, so the note falls back into the sidebar rather
+   * than disappearing along with the goal.
+   */
+  goalId: string | null;
+  goalTitle: string | null;
   pinnedAt: string | null;
   deletedAt: string | null;
   createdAt: string;
@@ -70,12 +77,15 @@ export async function listSidebar(): Promise<{ notes: NoteSummary[]; folders: Fo
         content: notes.content,
         journalDate: notes.journalDate,
         folderId: notes.folderId,
+        goalId: sql<string | null>`case when ${goals.deletedAt} is null then ${goals.id} end`,
+        goalTitle: sql<string | null>`case when ${goals.deletedAt} is null then ${goals.title} end`,
         pinnedAt: notes.pinnedAt,
         deletedAt: notes.deletedAt,
         createdAt: notes.createdAt,
         updatedAt: notes.updatedAt,
       })
       .from(notes)
+      .leftJoin(goals, eq(goals.id, notes.goalId))
       // Everything but the singletons; the sidebar splits these into sections.
       .where(listable)
       // Pinned first (nulls sort last), most recently pinned at the top of that
@@ -142,7 +152,8 @@ export function structuralUpdateWhere(id: string) {
  * their date, in a section of their own, and never sit in a folder.
  */
 export function fileIntoFolderWhere(id: string) {
-  return and(structuralUpdateWhere(id), eq(notes.kind, "saved"));
+  // Nor a goal's note: it lives on its goal, and a folder would hide it twice.
+  return and(structuralUpdateWhere(id), eq(notes.kind, "saved"), isNull(notes.goalId));
 }
 
 /** Trashing a note. Refuses a row that is already in the trash, and singletons. */
@@ -172,6 +183,8 @@ export function toSummary(row: Note): NoteSummary {
     content: row.content,
     journalDate: row.journalDate,
     folderId: row.folderId,
+    goalId: row.goalId,
+    goalTitle: null,
     pinnedAt: row.pinnedAt?.toISOString() ?? null,
     deletedAt: row.deletedAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),

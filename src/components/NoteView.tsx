@@ -46,6 +46,7 @@ export function NoteView({ id }: { id: string }) {
       initialContent={note.content}
       initialUpdatedAt={note.updatedAt}
       journalDate={note.journalDate}
+      goal={note.goalId ? { id: note.goalId, title: note.goalTitle } : null}
       trashed={note.deletedAt !== null}
     />
   );

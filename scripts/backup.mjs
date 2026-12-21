@@ -40,9 +40,9 @@ await fs.writeFile(
     {
       exportedAt: new Date().toISOString(),
       // 2 added work_sessions; 3 added folders (and notes.folder_id); 4 added
-      // images; 5 added goals; 6 added habits and habit_checks. A file without folders means "all top level";
+      // images; 5 added goals; 6 added habits and habit_checks; 7 added notes.goal_id. A file without folders means "all top level";
       // without images, that there were none to copy.
-      format: 6,
+      format: 7,
       count: rows.length,
       notes: rows,
       folders,

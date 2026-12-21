@@ -64,7 +64,10 @@ export function ContextMenu({
 
     const close = () => onClose();
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key !== "Escape") return;
+      // Marked handled, so a sheet underneath doesn't close on the same key.
+      event.preventDefault();
+      onClose();
     };
 
     document.addEventListener("mousedown", onPointerDown, true);

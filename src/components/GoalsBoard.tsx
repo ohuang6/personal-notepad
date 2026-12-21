@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { localDateKey } from "@/lib/format";
@@ -14,11 +15,12 @@ import {
   type GoalSummary,
 } from "@/lib/goal-rules";
 
-import { useSidebar } from "./AppShell";
+import { useNotes, useSidebar } from "./AppShell";
+import { ConfirmByTyping } from "./ConfirmByTyping";
 import { ContextMenu, type MenuItem } from "./ContextMenu";
 import { DotsIcon } from "./SidebarRows";
 import { areaHue, Ring } from "./GoalBits";
-import { GoalSheet } from "./GoalSheet";
+import { GoalSheet, type GoalView } from "./GoalSheet";
 
 const TABS: { status: GoalStatus; label: string }[] = [
   { status: "active", label: "In motion" },
@@ -35,8 +37,38 @@ export function GoalsBoard({ initialGoals }: { initialGoals: GoalSummary[] }) {
   // Local date only after mount: the server is in UTC.
   const [today, setToday] = useState<string | null>(null);
   const { setOpen } = useSidebar();
+  const { notes, refresh, renameGoal } = useNotes();
+  const [openView, setOpenView] = useState<GoalView>("plan");
+  // Asking to delete, by typing the goal's name.
+  const [confirming, setConfirming] = useState<GoalSummary | null>(null);
+  const params = useSearchParams();
 
   useEffect(() => setToday(localDateKey()), []);
+
+  /*
+   * A goal's note links back with ?goal=<id>&view=notes. Open that goal, then
+   * drop the parameter so the same link works again after the sheet closes.
+   */
+  const linked = params.get("goal");
+  const linkedView = params.get("view") === "notes" ? "notes" : "plan";
+  useEffect(() => {
+    if (!linked) return;
+    const goal = goals.find((candidate) => candidate.id === linked);
+    window.history.replaceState(null, "", "/goals");
+    if (!goal) return;
+    setTab(goal.status === "paused" ? "active" : goal.status);
+    setOpenView(linkedView);
+    setOpenId(goal.id);
+    // Only when the link changes, not whenever a goal is edited.
+  }, [linked, linkedView]);
+
+  const noteCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const note of notes) {
+      if (note.goalId && note.deletedAt === null) counts.set(note.goalId, (counts.get(note.goalId) ?? 0) + 1);
+    }
+    return counts;
+  }, [notes]);
   useEffect(() => {
     document.title = "Goals · Owen";
   }, []);
@@ -87,6 +119,7 @@ export function GoalsBoard({ initialGoals }: { initialGoals: GoalSummary[] }) {
 
   /** Hides it now; puts it back if the server refuses. The row is only ever soft-deleted. */
   async function deleteGoal(goal: GoalSummary) {
+    setConfirming(null);
     setOpenId(null);
     setGoals((current) => current.filter((candidate) => candidate.id !== goal.id));
     const response = await fetch(`/api/goals/${goal.id}`, { method: "DELETE" }).catch(() => null);
@@ -96,6 +129,8 @@ export function GoalsBoard({ initialGoals }: { initialGoals: GoalSummary[] }) {
       return;
     }
     setDeleted(goal);
+    // Its notes aren't deleted with it: the list now files them in the sidebar.
+    void refresh();
   }
 
   async function undoDelete() {
@@ -113,6 +148,8 @@ export function GoalsBoard({ initialGoals }: { initialGoals: GoalSummary[] }) {
     }
     const { goal: restored } = (await response.json()) as { goal: GoalSummary };
     setGoals((current) => [...current, restored]);
+    // And its notes go back onto it.
+    void refresh();
   }
 
   const [menu, setMenu] = useState<{ items: MenuItem[]; x: number; y: number } | null>(null);
@@ -141,7 +178,8 @@ export function GoalsBoard({ initialGoals }: { initialGoals: GoalSummary[] }) {
       { status: "archived", label: "Archive" },
     ];
     return [
-      { label: "Open", onSelect: () => setOpenId(goal.id) },
+      { label: "Open", onSelect: () => open(goal.id) },
+      ...((noteCounts.get(goal.id) ?? 0) > 0 ? [{ label: "Open notes", onSelect: () => open(goal.id, "notes") }] : []),
       ...moves
         .filter((move) => move.status !== (goal.status === "paused" ? "active" : goal.status))
         .map((move, index) => ({
@@ -149,14 +187,23 @@ export function GoalsBoard({ initialGoals }: { initialGoals: GoalSummary[] }) {
           separated: index === 0,
           onSelect: () => void changeStatus(goal, move.status),
         })),
-      // ContextMenu's confirm: the first click arms it, only the second deletes.
-      { label: "Delete", danger: true, confirm: true, separated: true, onSelect: () => void deleteGoal(goal) },
+      // Opens a dialog that wants the goal's name typed before it will delete.
+      { label: "Delete…", danger: true, separated: true, onSelect: () => setConfirming(goal) },
     ];
   }
 
-  const replace = useCallback((goal: GoalSummary) => {
-    setGoals((current) => current.map((candidate) => (candidate.id === goal.id ? goal : candidate)));
-  }, []);
+  const replace = useCallback(
+    (goal: GoalSummary) => {
+      setGoals((current) => current.map((candidate) => (candidate.id === goal.id ? goal : candidate)));
+      renameGoal(goal.id, goal.title);
+    },
+    [renameGoal],
+  );
+
+  function open(id: string, view: GoalView = "plan") {
+    setOpenView(view);
+    setOpenId(id);
+  }
 
   const creating = useRef(false);
   async function createGoal() {
@@ -175,7 +222,7 @@ export function GoalsBoard({ initialGoals }: { initialGoals: GoalSummary[] }) {
       const { goal } = (await response.json()) as { goal: GoalSummary };
       setGoals((current) => [...current, goal]);
       setTab("active");
-      setOpenId(goal.id);
+      open(goal.id);
     } finally {
       creating.current = false;
     }
@@ -259,7 +306,8 @@ export function GoalsBoard({ initialGoals }: { initialGoals: GoalSummary[] }) {
                   <GoalCard
                     goal={goal}
                     today={today}
-                    onOpen={() => setOpenId(goal.id)}
+                    noteCount={noteCounts.get(goal.id) ?? 0}
+                    onOpen={() => open(goal.id)}
                     onMenu={(x, y) => setMenu({ items: cardMenu(goal), x, y })}
                   />
                 </li>
@@ -278,8 +326,30 @@ export function GoalsBoard({ initialGoals }: { initialGoals: GoalSummary[] }) {
           onChange={replace}
           onError={setError}
           onClose={() => setOpenId(null)}
-          onDelete={() => void deleteGoal(openGoal)}
+          onRequestDelete={() => setConfirming(openGoal)}
+          initialView={openView}
         />
+      )}
+
+      {confirming && (
+        <ConfirmByTyping
+          title="Delete this goal?"
+          phrase={confirming.title.trim() || "delete"}
+          confirmLabel="Delete goal"
+          onConfirm={() => void deleteGoal(confirming)}
+          onCancel={() => setConfirming(null)}
+        >
+          <p>
+            “{confirming.title.trim() || "Untitled goal"}” and its milestones will be removed from your goals. It stays in
+            backups, and you can undo straight after.
+          </p>
+          {(noteCounts.get(confirming.id) ?? 0) > 0 && (
+            <p className="mt-2">
+              Its {noteCounts.get(confirming.id) === 1 ? "note isn't" : `${noteCounts.get(confirming.id)} notes aren't`}{" "}
+              deleted — {noteCounts.get(confirming.id) === 1 ? "it moves" : "they move"} to Notes in the sidebar.
+            </p>
+          )}
+        </ConfirmByTyping>
       )}
 
       {menu && (
@@ -311,11 +381,13 @@ export function GoalsBoard({ initialGoals }: { initialGoals: GoalSummary[] }) {
 function GoalCard({
   goal,
   today,
+  noteCount,
   onOpen,
   onMenu,
 }: {
   goal: GoalSummary;
   today: string | null;
+  noteCount: number;
   onOpen: () => void;
   onMenu: (x: number, y: number) => void;
 }) {
@@ -371,6 +443,11 @@ function GoalCard({
             </span>
           ) : (
             <span>No milestones yet</span>
+          )}
+          {noteCount > 0 && (
+            <span className="tabular-nums">
+              · {noteCount} note{noteCount === 1 ? "" : "s"}
+            </span>
           )}
           <span className="flex-1" />
           {goal.status === "achieved" && goal.achievedAt ? (

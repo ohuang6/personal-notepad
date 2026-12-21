@@ -125,6 +125,7 @@ describe("filing into a folder", () => {
     expect(sql).toMatch(/"kind" = \$\d/);
     expect(params).toContain("saved");
     expect(params).toContain("scratch"); // the not-a-singleton guard, still there
+    expect(sql).toMatch(/"goal_id" is null/); // a goal's notes stay on the goal
   });
 });
 

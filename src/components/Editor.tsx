@@ -66,6 +66,7 @@ export function Editor({
   initialContent,
   initialUpdatedAt,
   journalDate,
+  goal = null,
   trashed = false,
 }: {
   noteId: string;
@@ -74,6 +75,8 @@ export function Editor({
   /** The version the text above is — every save says it was made on top of this. */
   initialUpdatedAt: string;
   journalDate: string | null;
+  /** The goal this note is attached to, if any — the header links back to it. */
+  goal?: { id: string; title: string | null } | null;
   trashed?: boolean;
 }) {
   /*
@@ -352,6 +355,18 @@ export function Editor({
                 <path d="M10 3.5 5.5 8l4.5 4.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
               Journal
+            </Link>
+          )}
+
+          {goal && (
+            <Link
+              href={`/goals?goal=${goal.id}&view=notes`}
+              className="-ml-1 flex min-w-0 items-center gap-1 rounded-md px-1.5 py-1 text-[13px] text-ink-muted transition-colors hover:bg-hover hover:text-ink"
+            >
+              <svg viewBox="0 0 16 16" className="h-4 w-4 shrink-0" fill="none" aria-hidden="true">
+                <path d="M10 3.5 5.5 8l4.5 4.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              <span className="max-w-[14rem] truncate">{goal.title || "Untitled goal"}</span>
             </Link>
           )}
 

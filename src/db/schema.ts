@@ -76,10 +76,18 @@ export const notes = pgTable(
      * entries are filed by date instead and leave this null.
      */
     folderId: uuid("folder_id").references(() => folders.id, { onDelete: "set null" }),
+    /**
+     * The goal this note is attached to — research, findings, links. Such a
+     * note lives on the goal rather than in the sidebar, and never in a folder.
+     * Goals are only ever soft-deleted, so `set null` is a backstop: at worst
+     * a note comes unattached and shows up in the sidebar, never lost.
+     */
+    goalId: uuid("goal_id").references((): AnyPgColumn => goals.id, { onDelete: "set null" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
+    index("notes_goal").on(table.goalId),
     uniqueIndex("notes_one_scratch")
       .on(table.kind)
       .where(sql`${table.kind} = 'scratch'`),

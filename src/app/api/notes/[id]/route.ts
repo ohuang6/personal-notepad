@@ -131,7 +131,7 @@ export async function PATCH(request: Request, { params }: Params) {
 
     if (!updated) {
       return filing
-        ? NextResponse.json({ error: "Only notes go in folders — the journal files itself by date" }, { status: 409 })
+        ? NextResponse.json({ error: "Only notes go in folders — journal entries and a goal's notes file themselves" }, { status: 409 })
         : NextResponse.json({ error: "Not found" }, { status: 404 });
     }
 
