@@ -1,9 +1,9 @@
 import "server-only";
 
-import { and, desc, eq, isNotNull, isNull, notInArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, ne, notInArray, sql, type SQL } from "drizzle-orm";
 
 import { getDb } from "@/db";
-import { folders, notes, SINGLETON_KINDS, type Note } from "@/db/schema";
+import { folders, noteRevisions, notes, SINGLETON_KINDS, type Note } from "@/db/schema";
 import { type FolderSummary } from "@/lib/folder-tree";
 
 export type NoteKind = "scratch" | "saved" | "daily";
@@ -190,4 +190,157 @@ function toDetail(row: Note): NoteDetail {
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
+}
+
+/* ---------- history and conflicts ---------- */
+
+/** How long a note must sit untouched before the next edit counts as a new session. */
+export const SESSION_GAP = "10 minutes";
+/** A long session still gets a checkpoint this often. */
+export const CHECKPOINT_EVERY = "30 minutes";
+/** A save that leaves less than this share of the text snapshots the old text at once. */
+export const SHRINK_RATIO = 0.6;
+
+/**
+ * The save only lands on the version the writer was looking at. Compared to
+ * the millisecond, since that's all the browser ever sees of a timestamp.
+ * `null` base (an older client) or `force` (the writer chose to overwrite,
+ * and the other version is kept in history first) skip the check.
+ */
+export function baseVersionWhere(id: string, base: string | null, force: boolean): SQL {
+  const guard = and(eq(notes.id, id));
+  if (force || base === null) return guard!;
+  return and(guard, sql`date_trunc('milliseconds', ${notes.updatedAt}) = ${base}::timestamptz`)!;
+}
+
+/**
+ * When the text about to be replaced should be kept: a new session, a long
+ * session's checkpoint, a big shrink, or a forced overwrite. Never an empty
+ * note, and never a save that changes nothing.
+ */
+export function snapshotDueWhere(id: string, content: string, force: boolean): SQL {
+  return and(
+    ne(notes.content, ""),
+    ne(notes.content, content),
+    force
+      ? sql`true`
+      : sql`(${notes.updatedAt} < now() - ${SESSION_GAP}::interval
+          or ${content.length}::int < length(${notes.content}) * ${SHRINK_RATIO}::numeric
+          or not exists (
+            select 1 from ${noteRevisions}
+            where ${noteRevisions.noteId} = ${id}
+              and ${noteRevisions.createdAt} > now() - ${CHECKPOINT_EVERY}::interval
+          ))`,
+  )!;
+}
+
+/**
+ * The history rows old enough to thin, for one note: everything is kept for
+ * 14 days; after that the newest per day, and after 180 days the newest per
+ * week. Only ever this note's rows, only ever older than 14 days.
+ */
+export function thinRevisionsWhere(noteId: string): SQL {
+  return and(
+    eq(noteRevisions.noteId, noteId),
+    sql`${noteRevisions.createdAt} < now() - interval '14 days'`,
+    inArray(
+      noteRevisions.id,
+      sql`(select id from (
+        select id, row_number() over (
+          partition by case
+            when created_at > now() - interval '180 days' then date_trunc('day', created_at)
+            else date_trunc('week', created_at)
+          end
+          order by created_at desc
+        ) as keep_rank
+        from note_revisions
+        where note_id = ${noteId} and created_at < now() - interval '14 days'
+      ) ranked where keep_rank > 1)`,
+    ),
+  )!;
+}
+
+export type SaveResult =
+  | { ok: true; updatedAt: string }
+  | { ok: false; status: 404 }
+  | { ok: false; status: 409; content: string; updatedAt: string };
+
+/**
+ * Saves a note's text, keeping history and refusing to overwrite a version
+ * the writer never saw. One round trip: snapshot (if due), update, thin.
+ */
+export async function saveNoteContent(
+  id: string,
+  content: string,
+  { base, force }: { base: string | null; force: boolean },
+): Promise<SaveResult> {
+  const db = getDb();
+  const guard = baseVersionWhere(id, base, force);
+  const reason = force
+    ? sql`'conflict'`
+    : sql`case when ${content.length}::int < length(${notes.content}) * ${SHRINK_RATIO}::numeric then 'shrink' else 'session' end`;
+
+  const [, updated] = await db.batch([
+    db.insert(noteRevisions).select(
+      db
+        .select({
+          id: sql`gen_random_uuid()`.as("id"),
+          noteId: notes.id,
+          content: notes.content,
+          reason: reason.as("reason"),
+          createdAt: sql`now()`.as("created_at"),
+        })
+        .from(notes)
+        .where(and(guard, snapshotDueWhere(id, content, force))),
+    ),
+    db
+      .update(notes)
+      .set({ content, updatedAt: new Date() })
+      .where(guard)
+      .returning({ updatedAt: notes.updatedAt }),
+    db.delete(noteRevisions).where(thinRevisionsWhere(id)),
+  ]);
+
+  if (updated[0]) return { ok: true, updatedAt: updated[0].updatedAt.toISOString() };
+
+  const [current] = await db
+    .select({ content: notes.content, updatedAt: notes.updatedAt })
+    .from(notes)
+    .where(eq(notes.id, id));
+  if (!current) return { ok: false, status: 404 };
+  return { ok: false, status: 409, content: current.content, updatedAt: current.updatedAt.toISOString() };
+}
+
+/** Keeps a version that would otherwise be dropped — a discarded draft, or the text before a restore. */
+export async function keepRevision(noteId: string, content: string, reason: "draft" | "conflict" | "restore") {
+  if (!content.trim()) return false;
+  const rows = await getDb()
+    .insert(noteRevisions)
+    .values({ noteId, content, reason })
+    .returning({ id: noteRevisions.id })
+    .catch(() => []);
+  return rows.length === 1;
+}
+
+export async function listRevisions(noteId: string) {
+  return getDb()
+    .select({
+      id: noteRevisions.id,
+      reason: noteRevisions.reason,
+      createdAt: noteRevisions.createdAt,
+      length: sql<number>`length(${noteRevisions.content})`,
+      preview: sql<string>`left(${noteRevisions.content}, 160)`,
+    })
+    .from(noteRevisions)
+    .where(eq(noteRevisions.noteId, noteId))
+    .orderBy(desc(noteRevisions.createdAt))
+    .limit(200);
+}
+
+export async function getRevision(noteId: string, revisionId: string) {
+  const [row] = await getDb()
+    .select({ id: noteRevisions.id, content: noteRevisions.content, createdAt: noteRevisions.createdAt })
+    .from(noteRevisions)
+    .where(and(eq(noteRevisions.noteId, noteId), eq(noteRevisions.id, revisionId)));
+  return row ?? null;
 }

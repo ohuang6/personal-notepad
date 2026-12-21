@@ -19,6 +19,7 @@ export default async function ScratchpadPage() {
         noteId={note.id}
         kind="scratch"
         initialContent={note.content}
+        initialUpdatedAt={note.updatedAt}
         journalDate={note.journalDate}
       />
     </>

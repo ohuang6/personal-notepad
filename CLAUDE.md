@@ -110,7 +110,8 @@ route — one expression, one test, no second copy to drift.
   GIF and WebP by their magic bytes (`sniffImageType`) — never SVG. There is
   no delete path for images, on purpose: editing a note must never be able
   to destroy a file. Don't add one without a soft-delete like notes have.
-- Backups are format 5: `notes.json` includes folders, images and goals,
+- Backups are format 6: `notes.json` includes folders, images, goals, habits
+  and habit check-ins,
   images are also written to `images/` as files, and the `markdown/` copies
   mirror the folder tree with image links pointed at those files.
   `/api/export` lists images without their bytes (`imagesIncluded: false`) —
@@ -145,6 +146,27 @@ route — one expression, one test, no second copy to drift.
   into the HTML, and the client re-fetches only when the week it computes
   disagrees with the one it was handed. Treat the cookie as a hint that may be
   stale, never as the source of truth.
+- Note text is saved only through `saveNoteContent` (lib/notes.ts), never a
+  bare `update notes set content`. It does three things in one round trip:
+  keeps the text it's about to replace in `note_revisions` when due (a new
+  editing session after 10 idle minutes, every 30 minutes of a long one, a
+  save that drops 40%+ of the text, or a forced overwrite); writes only onto
+  the version the editor says it was based on (`baseVersionWhere`, else 409
+  with the current text); and thins that note's history older than 14 days
+  (`thinRevisionsWhere`: newest per day to 180 days, then per week). The SQL
+  of all three is asserted in `notes-guards.test.ts`.
+- The editor never discards a version silently. A 409 asks "Keep mine / Use
+  theirs"; a leftover localStorage draft (`{v:2,text,base}`) is only replayed
+  automatically if the note is still at `base`, otherwise it asks. Whichever
+  side isn't chosen is POSTed to `/api/notes/:id/revisions` first. Restoring
+  from History keeps the current text there too. Saves run one at a time.
+- Habits (`/habits`, `habits` + `habit_checks`) are a behaviour, a cue and a
+  target of 1–7 days a week. A check-in is one row per habit per local day;
+  unticking sets `done = false` rather than deleting, so habits have no
+  destructive path at all, and habits themselves soft-delete like goals.
+  Streaks are in days for daily habits and in weeks-meeting-target otherwise
+  (`streakOf` in `lib/habit-rules.ts`), so rest days don't break a 3×/week
+  habit. Days come from the browser, like journal dates.
 - There is no dashboard. `/` redirects to `/scratchpad`, the landing page.
 - The work timer is no longer shown anywhere (it went unused). Its table,
   API routes, components and tests are all still in place and its sessions

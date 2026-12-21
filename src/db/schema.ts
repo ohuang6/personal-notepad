@@ -206,3 +206,81 @@ export const goals = pgTable(
 );
 
 export type Goal = typeof goals.$inferSelect;
+
+/**
+ * Habits: a behaviour and its cue ("Read 15 minutes" / "every night before
+ * bed"), aiming for some number of days a week. Soft-deleted like goals.
+ */
+export const habits = pgTable("habits", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  title: text("title").notNull().default(""),
+  /** When and where — the implementation intention. */
+  cue: text("cue"),
+  /** Days a week to aim for, 1–7. */
+  targetPerWeek: integer("target_per_week").notNull().default(7),
+  /** One of HABIT_COLORS in lib/habit-rules.ts. */
+  color: text("color").notNull().default("#5f8a4b"),
+  /** Archived habits stop asking to be checked but keep their history on show. */
+  archivedAt: timestamp("archived_at", { withTimezone: true }),
+  deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export type Habit = typeof habits.$inferSelect;
+
+/**
+ * One row per habit per day it was touched. Unchecking sets `done` false
+ * rather than deleting the row, so there is no delete path here at all.
+ */
+export const habitChecks = pgTable(
+  "habit_checks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    habitId: uuid("habit_id")
+      .notNull()
+      .references(() => habits.id),
+    /** The writer's local day, computed in the browser like journal dates. */
+    localDate: date("local_date", { mode: "string" }).notNull(),
+    done: boolean("done").notNull().default(true),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [uniqueIndex("habit_checks_one_per_day").on(table.habitId, table.localDate)],
+);
+
+export type HabitCheck = typeof habitChecks.$inferSelect;
+
+/**
+ * Past versions of a note's text, so an emptied or overwritten note can be
+ * brought back. Written by the save path itself (`saveNoteContent` in
+ * lib/notes.ts), and only for the note being saved:
+ *
+ * - once per editing session — the text as it was *before* the session began,
+ *   when the note had sat untouched for 10 minutes, and every 30 minutes
+ *   through a long session;
+ * - at once when a save shrinks the text a lot (select-all + delete);
+ * - whenever a conflict or a stale draft would otherwise discard a version.
+ *
+ * Whole copies rather than diffs: a broken link in a diff chain loses every
+ * version after it, and at a few KB a note Postgres's own compression makes
+ * copies cheap. Old history is thinned (`thinRevisionsWhere`), never recent.
+ *
+ * `on delete cascade` only fires when a note is purged from the trash for
+ * good — the one place its history should go with it.
+ */
+export const noteRevisions = pgTable(
+  "note_revisions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    noteId: uuid("note_id")
+      .notNull()
+      .references(() => notes.id, { onDelete: "cascade" }),
+    content: text("content").notNull(),
+    /** session · shrink · conflict · draft · restore */
+    reason: text("reason").notNull().default("session"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("note_revisions_note_created").on(table.noteId, table.createdAt.desc())],
+);
+
+export type NoteRevision = typeof noteRevisions.$inferSelect;

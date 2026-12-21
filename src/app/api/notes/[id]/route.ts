@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 
 import { getDb } from "@/db";
 import { notes } from "@/db/schema";
-import { fileIntoFolderWhere, purgeWhere, softDeleteWhere, structuralUpdateWhere } from "@/lib/notes";
+import { fileIntoFolderWhere, purgeWhere, saveNoteContent, softDeleteWhere, structuralUpdateWhere } from "@/lib/notes";
 import { isMissingFolder, isUuid } from "@/lib/validate";
 
 type Params = { params: Promise<{ id: string }> };
@@ -36,12 +36,30 @@ function isDuplicateDay(error: unknown): boolean {
 export async function PATCH(request: Request, { params }: Params) {
   const { id } = await params;
   const body = await request.json().catch(() => null);
+  if (!isUuid(id)) return NextResponse.json({ error: "Not found" }, { status: 404 });
+
+  /*
+   * Text goes through its own path: it keeps history, and it refuses to
+   * overwrite a version the writer never saw (409, with the current text, so
+   * the editor can offer both). `baseUpdatedAt` is the version the edit was
+   * made on; `force` overwrites anyway, after keeping the other version.
+   */
+  if (typeof body?.content === "string") {
+    const base = typeof body.baseUpdatedAt === "string" && !Number.isNaN(Date.parse(body.baseUpdatedAt))
+      ? body.baseUpdatedAt
+      : null;
+    const result = await saveNoteContent(id, body.content, { base, force: body.force === true });
+    if (result.ok) return NextResponse.json({ updatedAt: result.updatedAt });
+    if (result.status === 404) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    return NextResponse.json(
+      { error: "This note changed somewhere else", conflict: true, content: result.content, updatedAt: result.updatedAt },
+      { status: 409 },
+    );
+  }
 
   // Only the fields actually present are written, so an autosave carrying just
   // `content` never disturbs the pin, and a pin toggle never touches the text.
   const updates: {
-    content?: string;
-    updatedAt?: Date;
     pinnedAt?: Date | null;
     deletedAt?: Date | null;
     title?: string | null;
@@ -49,11 +67,6 @@ export async function PATCH(request: Request, { params }: Params) {
     journalDate?: string | null;
     folderId?: string | null;
   } = {};
-
-  if (typeof body?.content === "string") {
-    updates.content = body.content;
-    updates.updatedAt = new Date();
-  }
 
   if (typeof body?.pinned === "boolean") {
     // Pinning deliberately leaves updatedAt alone — it isn't an edit, and

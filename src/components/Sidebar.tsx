@@ -243,6 +243,9 @@ export function Sidebar() {
         <FixedLink href="/goals" label="Goals" active={pathname === "/goals"}>
           <GoalIcon />
         </FixedLink>
+        <FixedLink href="/habits" label="Habits" active={pathname === "/habits"}>
+          <HabitIcon />
+        </FixedLink>
       </div>
 
       <nav className="mt-3 min-h-0 flex-1 overflow-y-auto px-3 pb-3">
@@ -459,6 +462,17 @@ function ScratchIcon() {
   return (
     <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" aria-hidden="true">
       <path d="m10.5 2.5 3 3L6 13H3v-3z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function HabitIcon() {
+  return (
+    <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" aria-hidden="true">
+      <rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1.2" fill="currentColor" />
+      <rect x="9" y="2.5" width="4.5" height="4.5" rx="1.2" stroke="currentColor" strokeWidth="1.2" />
+      <rect x="2.5" y="9" width="4.5" height="4.5" rx="1.2" stroke="currentColor" strokeWidth="1.2" />
+      <rect x="9" y="9" width="4.5" height="4.5" rx="1.2" fill="currentColor" />
     </svg>
   );
 }

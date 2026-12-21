@@ -36,6 +36,21 @@ const payload: BackupPayload = {
     note({ kind: "daily", journalDate: "2026-12-21", content: "today" }),
     note({ content: "gone", deletedAt: "2026-12-02T00:00:00.000Z" }),
   ],
+  habits: [
+    {
+      id: "hhhhhhhh-0000-0000-0000-000000000001",
+      title: "Read 15 minutes",
+      cue: "every night before bed",
+      targetPerWeek: 7,
+      archivedAt: null,
+      createdAt: "2026-12-01T00:00:00.000Z",
+    },
+  ],
+  habitChecks: [
+    { habitId: "hhhhhhhh-0000-0000-0000-000000000001", localDate: "2026-12-21", done: true },
+    { habitId: "hhhhhhhh-0000-0000-0000-000000000001", localDate: "2026-12-20", done: true },
+    { habitId: "hhhhhhhh-0000-0000-0000-000000000001", localDate: "2026-12-19", done: false },
+  ],
   goals: [
     {
       id: crypto.randomUUID(),
@@ -68,7 +83,7 @@ describe("buildBackupFiles", () => {
   });
 
   it("includes every note exactly once, with its text intact", () => {
-    const md = files.filter((file) => file.path.endsWith(".md") && !file.path.includes("/Goals/") && !file.path.endsWith("README.md"));
+    const md = files.filter((file) => file.path.endsWith(".md") && !file.path.includes("/Goals/") && !file.path.includes("/Habits/") && !file.path.endsWith("README.md"));
     expect(md).toHaveLength(payload.notes.length);
     expect(text("root/Notes/Work/Q1- plans/Ideas (2).md")).toBe("# Ideas\nsecond copy");
   });
@@ -79,6 +94,13 @@ describe("buildBackupFiles", () => {
 
   it("keeps the full rows in notes.json", () => {
     expect(JSON.parse(text("root/notes.json"))).toEqual(payload);
+  });
+
+  it("writes each habit with the days it was done, unticked days left out", () => {
+    const habit = text("root/Habits/Read 15 minutes.md");
+    expect(habit).toContain("check_ins: 2");
+    expect(habit).toContain("- [x] 2026-12-20\n- [x] 2026-12-21");
+    expect(habit).not.toContain("2026-12-19");
   });
 
   it("writes goal details as front matter", () => {

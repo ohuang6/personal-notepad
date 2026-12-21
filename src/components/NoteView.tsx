@@ -44,6 +44,7 @@ export function NoteView({ id }: { id: string }) {
       kind={note.kind}
       // Read once, at mount: the editor owns the text from then on.
       initialContent={note.content}
+      initialUpdatedAt={note.updatedAt}
       journalDate={note.journalDate}
       trashed={note.deletedAt !== null}
     />

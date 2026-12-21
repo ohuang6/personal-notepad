@@ -2,7 +2,7 @@ import { asc, desc } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
 import { getDb } from "@/db";
-import { folders, goals, images, notes, workSessions } from "@/db/schema";
+import { folders, goals, habitChecks, habits, images, notes, workSessions } from "@/db/schema";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   const db = getDb();
 
-  const [rows, folderRows, imageRows, sessions, goalRows] = await db.batch([
+  const [rows, folderRows, imageRows, sessions, goalRows, habitRows, checkRows] = await db.batch([
     db.select().from(notes).orderBy(desc(notes.createdAt)),
     db.select().from(folders).orderBy(asc(folders.createdAt)),
     // Without the pictures themselves: Vercel caps a response at 4.5 MB, which
@@ -34,14 +34,17 @@ export async function GET() {
       .orderBy(asc(images.createdAt)),
     db.select().from(workSessions).orderBy(asc(workSessions.localDate), asc(workSessions.startedAt)),
     db.select().from(goals).orderBy(asc(goals.createdAt)),
+    db.select().from(habits).orderBy(asc(habits.createdAt)),
+    db.select().from(habitChecks).orderBy(asc(habitChecks.localDate)),
   ]);
 
   const payload = {
     exportedAt: new Date().toISOString(),
-    // 2 added work_sessions; 3 added folders; 4 added images; 5 added goals.
+    // 2 added work_sessions; 3 added folders; 4 added images; 5 added goals;
+    // 6 added habits and habitChecks.
     // The same format as `npm run backup`, except that images here are
     // listed, not included — the in-app backup fetches them one by one.
-    format: 5,
+    format: 6,
     count: rows.length,
     notes: rows,
     folders: folderRows,
@@ -49,6 +52,8 @@ export async function GET() {
     imagesIncluded: false,
     workSessions: sessions,
     goals: goalRows,
+    habits: habitRows,
+    habitChecks: checkRows,
   };
 
   const stamp = new Date().toISOString().slice(0, 10);

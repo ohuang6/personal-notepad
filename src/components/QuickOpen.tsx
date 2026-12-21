@@ -42,6 +42,7 @@ export function QuickOpen({ initialQuery, onClose }: { initialQuery: string; onC
       { kind: "action", id: "scratch", label: "Scratchpad", run: () => router.push("/scratchpad") },
       { kind: "action", id: "journal", label: "Journal", run: () => router.push("/journal") },
       { kind: "action", id: "goals", label: "Goals", run: () => router.push("/goals") },
+      { kind: "action", id: "habits", label: "Habits", run: () => router.push("/habits") },
     ];
 
     if (!q) {

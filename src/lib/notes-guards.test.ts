@@ -174,3 +174,47 @@ describe("deleting a folder", () => {
     expect(remove.params).toEqual([ID]);
   });
 });
+
+describe("note history", () => {
+  async function history() {
+    const deps = await load();
+    const { noteRevisions } = await import("@/db/schema");
+    return { ...deps, noteRevisions };
+  }
+
+  it("thins only one note's history, and never anything from the last 14 days", async () => {
+    const { db, noteRevisions, thinRevisionsWhere } = await history();
+    const { sql, params } = db.delete(noteRevisions).where(thinRevisionsWhere(ID)).toSQL();
+    const lower = sql.toLowerCase();
+    expect(lower).toMatch(/^delete from "note_revisions" where/);
+    expect(lower).toContain('"note_revisions"."note_id" = $1');
+    expect(params[0]).toBe(ID);
+    // The recent-history guard sits on the outer delete itself, not only in the subquery.
+    expect(lower.split("in (")[0]).toContain("< now() - interval '14 days'");
+    // It keeps the newest of each period: only rows ranked after the first go.
+    expect(lower).toContain("keep_rank > 1");
+  });
+
+  it("only writes text onto the version the writer saw", async () => {
+    const { db, notes, baseVersionWhere } = await history();
+    const guarded = db
+      .update(notes)
+      .set({ content: "x" })
+      .where(baseVersionWhere(ID, "2026-12-21T00:00:00.000Z", false))
+      .toSQL();
+    expect(guarded.sql.toLowerCase()).toContain("date_trunc('milliseconds'");
+    expect(guarded.params).toContain("2026-12-21T00:00:00.000Z");
+
+    // Force skips the version check — the other side is kept in history first.
+    const forced = db.update(notes).set({ content: "x" }).where(baseVersionWhere(ID, "2026-12-21T00:00:00.000Z", true)).toSQL();
+    expect(forced.sql.toLowerCase()).not.toContain("date_trunc");
+  });
+
+  it("never snapshots an empty note or an unchanged one", async () => {
+    const { db, notes, snapshotDueWhere } = await history();
+    const { sql, params } = db.select().from(notes).where(snapshotDueWhere(ID, "new text", false)).toSQL();
+    expect(sql.toLowerCase()).toContain('"notes"."content" <> $1');
+    expect(params[0]).toBe("");
+    expect(params[1]).toBe("new text");
+  });
+});

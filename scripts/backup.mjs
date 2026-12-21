@@ -27,6 +27,8 @@ const folders = await sql`select * from folders order by created_at`;
 const imageRows = await sql`select * from images order by created_at`;
 // Older databases predate the goals table; a backup should still run there.
 const goalRows = await sql`select * from goals order by created_at`.catch(() => []);
+const habitRows = await sql`select * from habits order by created_at`.catch(() => []);
+const checkRows = await sql`select * from habit_checks order by local_date`.catch(() => []);
 
 const stamp = new Date().toISOString().replace(/:/g, "-").slice(0, 16);
 const dir = path.join("backups", stamp);
@@ -38,9 +40,9 @@ await fs.writeFile(
     {
       exportedAt: new Date().toISOString(),
       // 2 added work_sessions; 3 added folders (and notes.folder_id); 4 added
-      // images; 5 added goals. A file without folders means "all top level";
+      // images; 5 added goals; 6 added habits and habit_checks. A file without folders means "all top level";
       // without images, that there were none to copy.
-      format: 5,
+      format: 6,
       count: rows.length,
       notes: rows,
       folders,
@@ -48,6 +50,8 @@ await fs.writeFile(
       images: imageRows,
       workSessions: sessions,
       goals: goalRows,
+      habits: habitRows,
+      habitChecks: checkRows,
     },
     null,
     2,
@@ -163,7 +167,7 @@ const open = sessions.filter((row) => !row.ended_at).length;
 
 console.log(
   `Backed up ${rows.length} notes (${trashed} in trash), ${folders.length} folders, ` +
-    `${imageRows.length} images, ${goalRows.length} goals and ` +
+    `${imageRows.length} images, ${goalRows.length} goals, ${habitRows.length} habits and ` +
     `${sessions.length} work sessions (${(seconds / 3600).toFixed(1)}h` +
     `${open ? `, ${open} still running` : ""}) to ${dir}`,
 );

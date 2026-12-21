@@ -34,6 +34,16 @@ export type BackupGoal = {
   createdAt: string;
   updatedAt: string;
 };
+export type BackupHabit = {
+  id: string;
+  title: string;
+  cue: string | null;
+  targetPerWeek: number;
+  archivedAt: string | null;
+  deletedAt?: string | null;
+  createdAt: string;
+};
+export type BackupHabitCheck = { habitId: string; localDate: string; done: boolean };
 export type BackupSession = {
   localDate: string;
   startedAt: string;
@@ -48,6 +58,8 @@ export type BackupPayload = {
   folders: BackupFolder[];
   images: BackupImage[];
   goals?: BackupGoal[];
+  habits?: BackupHabit[];
+  habitChecks?: BackupHabitCheck[];
   workSessions?: BackupSession[];
 };
 
@@ -186,6 +198,34 @@ export function buildBackupFiles(
     add(dir, safeName(goal.title, "Untitled goal"), ".md", header + relink(goal.content, dir.length), new Date(goal.updatedAt));
   }
 
+  // Habits: details up top, then every day done — readable as a log.
+  const checks = new Map<string, string[]>();
+  for (const check of payload.habitChecks ?? []) {
+    if (check.done) checks.set(check.habitId, [...(checks.get(check.habitId) ?? []), check.localDate]);
+  }
+  for (const habit of payload.habits ?? []) {
+    const days = (checks.get(habit.id) ?? []).sort();
+    const dir = ["Habits", ...(habit.deletedAt ? ["Deleted"] : habit.archivedAt ? ["Archived"] : [])];
+    const text = [
+      "---",
+      `title: ${JSON.stringify(habit.title)}`,
+      ...(habit.cue ? [`cue: ${JSON.stringify(habit.cue)}`] : []),
+      `target_per_week: ${habit.targetPerWeek}`,
+      `created: ${habit.createdAt.slice(0, 10)}`,
+      `check_ins: ${days.length}`,
+      "---",
+      "",
+      `# ${habit.title}`,
+      "",
+      ...(habit.cue ? [habit.cue, ""] : []),
+      "## Days done",
+      "",
+      ...(days.length ? days.map((day) => `- [x] ${day}`) : ["None yet."]),
+      "",
+    ].join("\n");
+    add(dir, safeName(habit.title, "Untitled habit"), ".md", text);
+  }
+
   const sessions = payload.workSessions ?? [];
   if (sessions.length) {
     const csv = [
@@ -217,6 +257,7 @@ export function buildBackupFiles(
       `- ${live.filter((n) => n.kind === "saved").length} notes in \`Notes/\`, filed in their folders`,
       `- ${live.filter((n) => n.kind === "daily").length} journal entries in \`Journal/<year>/<month>/\``,
       `- ${(payload.goals ?? []).length} goals in \`Goals/\` (deleted ones in \`Goals/Deleted/\`)`,
+      `- ${(payload.habits ?? []).length} habits in \`Habits/\`, each with every day it was done`,
       `- ${payload.notes.length - live.length} notes from the trash in \`Trash/\``,
       `- ${payload.images.length - missing} images in \`images/\`${missing ? ` (${missing} could not be fetched)` : ""}`,
       ...(sessions.length ? [`- ${sessions.length} work sessions in \`work.csv\``] : []),
