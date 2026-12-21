@@ -107,7 +107,7 @@ export function Sidebar() {
     if (!response.ok) return;
 
     await refresh();
-    if (pathname === `/n/${note.id}`) router.push("/");
+    if (pathname === `/n/${note.id}`) router.push("/scratchpad");
   }
 
   async function purgeNote(note: NoteSummary) {
@@ -120,7 +120,7 @@ export function Sidebar() {
 
     window.localStorage.removeItem(`np:draft:${note.id}`);
     await refresh();
-    if (pathname === `/n/${note.id}`) router.push("/");
+    if (pathname === `/n/${note.id}`) router.push("/scratchpad");
   }
 
   function menuItems(note: NoteSummary, x: number, y: number): MenuItem[] {
@@ -187,7 +187,7 @@ export function Sidebar() {
     >
       <div className="flex items-center gap-1 px-3 pt-3">
         <Link
-          href="/"
+          href="/scratchpad"
           className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 py-2 transition-colors hover:bg-hover"
         >
           {/* The name is the logo. */}
@@ -218,10 +218,10 @@ export function Sidebar() {
         </button>
       </div>
 
-      {/* The one fixture: the dashboard, always here. */}
+      {/* The fixtures: the scratchpad (the landing page), the journal, goals. */}
       <div className="space-y-px px-3 pt-1">
-        <FixedLink href="/" label="Dashboard" active={pathname === "/"}>
-          <DashboardIcon />
+        <FixedLink href="/scratchpad" label="Scratchpad" active={pathname === "/scratchpad"}>
+          <ScratchIcon />
         </FixedLink>
         {/* The journal is a page now; the + beside it still opens today's entry in one click. */}
         <div className="group/journal relative">
@@ -455,21 +455,20 @@ function TodayIcon() {
   );
 }
 
+function ScratchIcon() {
+  return (
+    <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" aria-hidden="true">
+      <path d="m10.5 2.5 3 3L6 13H3v-3z" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 function GoalIcon() {
   return (
     <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" aria-hidden="true">
       <circle cx="8" cy="8" r="5.5" stroke="currentColor" strokeWidth="1.3" />
       <circle cx="8" cy="8" r="2.5" stroke="currentColor" strokeWidth="1.3" />
       <circle cx="8" cy="8" r=".6" fill="currentColor" />
-    </svg>
-  );
-}
-
-function DashboardIcon() {
-  return (
-    <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" aria-hidden="true">
-      <rect x="2.5" y="2.5" width="11" height="3.5" rx="1.2" stroke="currentColor" strokeWidth="1.3" />
-      <rect x="2.5" y="8.5" width="11" height="5" rx="1.2" stroke="currentColor" strokeWidth="1.3" />
     </svg>
   );
 }

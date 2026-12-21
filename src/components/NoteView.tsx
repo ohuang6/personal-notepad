@@ -30,8 +30,8 @@ export function NoteView({ id }: { id: string }) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
         <p className="text-[14px] text-ink-muted">This note doesn&apos;t exist anymore.</p>
-        <Link href="/" className="text-[13px] text-accent hover:underline">
-          Back to the dashboard
+        <Link href="/scratchpad" className="text-[13px] text-accent hover:underline">
+          Back to the scratchpad
         </Link>
       </div>
     );

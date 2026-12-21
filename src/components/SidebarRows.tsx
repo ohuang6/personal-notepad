@@ -55,8 +55,8 @@ export type NoteRowProps = {
   /** Hides the document icon, for rows whose place in a list already says what they are. */
   bare?: boolean;
   /**
-   * Depth in the notes tree. When set, the row is drawn as a file in an
-   * explorer: indented to sit under its folder's icon, monospaced, `.md`.
+   * Depth in the notes tree. When set, the row is indented to sit under its
+   * folder's name, and its date shows on hover.
    */
   depth?: number;
 };
@@ -122,7 +122,7 @@ export function NoteRow({
         aria-current={active ? "page" : undefined}
         style={tree ? { paddingLeft: TREE_PAD + depth * TREE_INDENT + 16 } : undefined}
         className={`relative flex items-center outline-none transition-colors focus-visible:ring-1 focus-visible:ring-accent/40 ${
-          tree ? "gap-1.5 rounded-md py-[4px] pr-8" : "gap-2 rounded-lg py-[7px] pr-8 pl-2.5"
+          tree ? "gap-2 rounded-md py-[6px] pr-8" : "gap-2 rounded-lg py-[7px] pr-8 pl-2.5"
         } ${
           active
             ? tree
@@ -133,18 +133,17 @@ export function NoteRow({
       >
         {note.pinnedAt ? (
           <PinIcon className="h-3 w-3 shrink-0 text-accent" />
-        ) : tree ? (
-          <MarkdownFileIcon active={active} />
-        ) : (
+        ) : tree ? null : (
           !bare && note.kind === "saved" && <DocIcon />
         )}
-        {tree ? (
-          <span className="min-w-0 flex-1 truncate font-mono text-[12.5px] tracking-[-0.01em]">
-            {displayTitle}
-            <span className="text-ink-faint/70">.md</span>
+        <span className={`min-w-0 flex-1 truncate text-[13.5px] ${tree && active ? "font-medium" : ""}`}>
+          {displayTitle}
+        </span>
+        {/* In the tree the date is there when you look for it, not before. */}
+        {tree && (
+          <span className="hidden shrink-0 text-[11.5px] tabular-nums text-ink-faint md:group-hover:inline">
+            <ClientDate iso={note.updatedAt} variant="short" />
           </span>
-        ) : (
-          <span className="min-w-0 flex-1 truncate text-[13.5px]">{displayTitle}</span>
         )}
         {meta && (
           <span className="shrink-0 text-[11.5px] text-ink-faint transition-opacity md:group-hover:opacity-0">
@@ -342,22 +341,6 @@ export function NewFolderIcon() {
         strokeLinejoin="round"
       />
       <path d="M12 10v4M10 12h4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-/** The markdown mark, small — a note is a .md file in the explorer. */
-function MarkdownFileIcon({ active }: { active: boolean }) {
-  return (
-    <svg
-      viewBox="0 0 16 16"
-      className={`h-[14px] w-[14px] shrink-0 transition-colors ${active ? "text-accent" : "text-accent/55"}`}
-      fill="none"
-      aria-hidden="true"
-    >
-      <rect x="1.5" y="3.5" width="13" height="9" rx="2" stroke="currentColor" strokeWidth="1.2" />
-      <path d="M4 10V6l1.5 1.8L7 6v4" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M11 6v3.6M9.6 8.4 11 9.8l1.4-1.4" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }

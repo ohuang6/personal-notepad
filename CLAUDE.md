@@ -70,9 +70,9 @@ route — one expression, one test, no second copy to drift.
 - Notes are plain markdown text in `content`. Never migrate to a structured
   document model — portability is the point.
 - `scratch` is a singleton (`SINGLETON_KINDS` in `db/schema.ts`), with a partial
-  unique index on `kind`, and it lives on the dashboard at `/`. Only its
+  unique index on `kind`, and it lives on its own page at `/scratchpad`. Only its
   `content` is mutable: renaming, pinning, moving or deleting it is rejected,
-  because the dashboard would then lazily create a fresh empty row and strand
+  because that page would then lazily create a fresh empty row and strand
   the writing behind it. It is excluded from the sidebar list and from `/n/:id`.
 - `title` is optional; when null the title derives from the first line with
   words on it, markdown stripped (`plainLine` in `lib/format.ts`).
@@ -145,7 +145,8 @@ route — one expression, one test, no second copy to drift.
   into the HTML, and the client re-fetches only when the week it computes
   disagrees with the one it was handed. Treat the cookie as a hint that may be
   stale, never as the source of truth.
-- The work timer is no longer on the dashboard (it went unused). Its table,
+- There is no dashboard. `/` redirects to `/scratchpad`, the landing page.
+- The work timer is no longer shown anywhere (it went unused). Its table,
   API routes, components and tests are all still in place and its sessions
   still go into backups; the notes below describe it for when it returns.
 - Working hours live in `work_sessions`, one row per block, each carrying the

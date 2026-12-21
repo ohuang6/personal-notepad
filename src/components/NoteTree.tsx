@@ -20,6 +20,7 @@ import {
   FolderIcon,
   NewFolderIcon,
   NoteRow,
+  noteTitle,
   PlusIcon,
   RenameInput,
   SectionHeader,
@@ -68,6 +69,8 @@ export function NoteTree({
   const [openFolders, setOpenFolders] = useState<Set<string>>(new Set());
   const [draft, setDraft] = useState<{ parentId: string | null } | null>(null);
   const [renamingFolder, setRenamingFolder] = useState<string | null>(null);
+  /** The quick filter under the heading. Empty means the whole tree. */
+  const [filter, setFilter] = useState("");
   /** The folder id under the pointer mid-drag, or "root" for the top level. */
   const [dropTarget, setDropTarget] = useState<string | null>(null);
 
@@ -140,6 +143,34 @@ export function NoteTree({
     }
     return result;
   }, [folders, notes, placeOf]);
+
+  /*
+   * Filtering: a note matches when every word is in its title or text; a
+   * folder whose name matches brings everything inside it along. Matching
+   * folders and the folders above matches are shown open, the rest hidden.
+   */
+  const filtering = filter.trim().length > 0;
+  const shown = useMemo(() => {
+    if (!filtering) return null;
+    const words = filter.trim().toLowerCase().split(/\s+/);
+    const hit = (text: string) => words.every((word) => text.includes(word));
+
+    const folderHits = new Set<string>();
+    for (const folder of folders) {
+      if (hit(folder.name.toLowerCase())) for (const id of descendantIds(folders, folder.id)) folderHits.add(id);
+    }
+
+    const noteIds = new Set<string>();
+    const folderIds = new Set<string>(folderHits);
+    for (const note of notes) {
+      const place = placeOf(note);
+      if ((place && folderHits.has(place)) || hit(`${noteTitle(note)}\n${note.content}`.toLowerCase())) {
+        noteIds.add(note.id);
+        for (const id of ancestors(place)) folderIds.add(id);
+      }
+    }
+    return { noteIds, folderIds };
+  }, [filtering, filter, folders, notes, placeOf, ancestors]);
 
   /* ---------- moving ---------- */
 
@@ -273,17 +304,19 @@ export function NoteTree({
   }
 
   function renderLevel(parentId: string | null, depth = 0) {
-    const childFolders = childrenOf(folders, parentId);
-    const childNotes = notes.filter((note) => placeOf(note) === parentId);
+    const childFolders = childrenOf(folders, parentId).filter((folder) => !shown || shown.folderIds.has(folder.id));
+    const childNotes = notes.filter(
+      (note) => placeOf(note) === parentId && (!shown || shown.noteIds.has(note.id)),
+    );
     const showDraft = draft !== null && draft.parentId === parentId;
 
     if (parentId && !childFolders.length && !childNotes.length && !showDraft) {
       return (
         <p
-          className="py-1 font-mono text-[11.5px] text-ink-faint italic"
+          className="py-1 text-[12.5px] text-ink-faint"
           style={{ paddingLeft: TREE_PAD + depth * TREE_INDENT + 16 }}
         >
-          empty
+          Empty
         </p>
       );
     }
@@ -292,7 +325,7 @@ export function NoteTree({
       <ul>
         {showDraft && (
           <li
-            className="flex items-center gap-1.5 rounded-md bg-active py-[4px] pr-2.5 ring-1 ring-accent/40"
+            className="flex items-center gap-1.5 rounded-md bg-active py-[6px] pr-2.5 ring-1 ring-accent/40"
             style={{ paddingLeft: TREE_PAD + depth * TREE_INDENT + 16 }}
           >
             <span className="text-ink-faint">
@@ -331,7 +364,8 @@ export function NoteTree({
   }
 
   function renderFolder(folder: FolderSummary, depth: number) {
-    const isOpen = openFolders.has(folder.id);
+    // While filtering, everything that's shown is open — that's where the matches are.
+    const isOpen = filtering || openFolders.has(folder.id);
     const pad = TREE_PAD + depth * TREE_INDENT;
     const holdsActive = activeChain.has(folder.id);
     const isTarget = dropTarget === folder.id;
@@ -346,7 +380,7 @@ export function NoteTree({
         >
           {renamingFolder === folder.id ? (
             <div
-              className="flex w-full items-center gap-1.5 rounded-md bg-active py-[4px] pr-2.5 ring-1 ring-accent/40"
+              className="flex w-full items-center gap-1.5 rounded-md bg-active py-[6px] pr-2.5 ring-1 ring-accent/40"
               style={{ paddingLeft: pad + 16 }}
             >
               <span className="text-ink-faint">
@@ -381,7 +415,7 @@ export function NoteTree({
               }}
               aria-expanded={isOpen}
               style={{ paddingLeft: pad }}
-              className="flex min-w-0 flex-1 items-center gap-0.5 py-[4px] pr-14 text-left font-mono text-[12.5px] tracking-[-0.01em] text-ink/90"
+              className="flex min-w-0 flex-1 items-center gap-0.5 py-[6px] pr-14 text-left text-[13.5px] text-ink/90"
             >
               <span className="flex w-4 shrink-0 justify-center text-ink-faint">
                 <Chevron collapsed={!isOpen} className="h-2.5 w-2.5 duration-200" />
@@ -476,6 +510,39 @@ export function NoteTree({
         ]}
       />
 
+      {!collapsed && (notes.length > 0 || folders.length > 0) && (
+        <div className="mt-1 mb-1.5 flex items-center gap-2 rounded-lg px-2 transition-colors focus-within:bg-canvas focus-within:ring-1 focus-within:ring-line-strong hover:bg-hover">
+          <svg viewBox="0 0 16 16" className="h-3 w-3 shrink-0 text-ink-faint" fill="none" aria-hidden="true">
+            <path d="M2.5 4h11M4.5 8h7M6.5 12h3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+          </svg>
+          <input
+            value={filter}
+            onChange={(event) => setFilter(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                setFilter("");
+                event.currentTarget.blur();
+              }
+            }}
+            placeholder="Filter notes"
+            aria-label="Filter notes"
+            className="h-7 min-w-0 flex-1 bg-transparent text-[12.5px] text-ink outline-none placeholder:text-ink-faint"
+          />
+          {filtering && (
+            <button
+              type="button"
+              onClick={() => setFilter("")}
+              aria-label="Clear filter"
+              className="rounded p-0.5 text-ink-faint hover:text-ink"
+            >
+              <svg viewBox="0 0 16 16" className="h-3 w-3" fill="none" aria-hidden="true">
+                <path d="m4 4 8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+              </svg>
+            </button>
+          )}
+        </div>
+      )}
+
       {!collapsed && (
         <div
           {...rootProps}
@@ -484,6 +551,8 @@ export function NoteTree({
         >
           {empty ? (
             <p className="px-2.5 py-1.5 text-[12.5px] text-ink-faint">Nothing saved yet.</p>
+          ) : shown && shown.noteIds.size === 0 && shown.folderIds.size === 0 ? (
+            <p className="px-2.5 py-1.5 text-[12.5px] text-ink-faint">No notes match “{filter.trim()}”.</p>
           ) : (
             renderLevel(null)
           )}

@@ -3,7 +3,7 @@
 import { useSidebar } from "./AppShell";
 
 /**
- * The dashboard's only chrome: the menu button a phone needs to reach the
+ * The scratchpad's only chrome: the menu button a phone needs to reach the
  * sidebar. On a wider screen the sidebar is always there and this is empty.
  */
 export function MenuBar() {

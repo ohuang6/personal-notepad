@@ -73,9 +73,8 @@ export function Editor({
 
   /*
    * The scratchpad is a fixture of the app rather than an entry in the list: it
-   * can't be pinned, moved or deleted, it isn't previewed in the sidebar, and
-   * on the dashboard it carries no header of its own — the timer bar above it
-   * is the only chrome, and the writing gets the rest of the page.
+   * can't be pinned, moved or deleted, it isn't listed in the sidebar, and it
+   * has a page of its own at /scratchpad with a title instead of a header bar.
    */
   const singleton = kind === "scratch";
 
@@ -181,9 +180,8 @@ export function Editor({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {/*
-        * The scratchpad has no header of its own: on the dashboard the timer
-        * bar above it is already a full-width row of chrome. Its save state
-        * sits in the corner of the page instead; see `SaveState`.
+        * The scratchpad has no header bar: its page title is the only chrome.
+        * Its save state sits in the corner of the page instead; see `SaveState`.
         *
         * A note's header carries no title either. The first line of the note
         * is the title, drawn as one just below — repeating it in a
@@ -252,7 +250,14 @@ export function Editor({
             </p>
           )}
 
-          {singleton && <Greeting />}
+          {singleton && (
+            <div className="shrink-0 pt-4 md:pt-14">
+              <p className="text-[12px] font-medium tracking-[0.14em] text-accent uppercase">Whatever&apos;s in your head</p>
+              <h1 className="mt-1.5 font-display text-[34px] leading-tight tracking-tight sm:text-[40px]">
+                Scratchpad<span className="text-accent">.</span>
+              </h1>
+            </div>
+          )}
 
           <div className={`min-h-0 flex-1 ${journalDate ? "pt-3" : singleton ? "pt-5" : "pt-4"}`}>
             {/* The stand-in is positioned against this box, not the padded one
@@ -295,36 +300,6 @@ export function Editor({
           </p>
         )}
       </div>
-    </div>
-  );
-}
-
-/**
- * The top of the dashboard: the time of day and the date, set large, so the
- * scratchpad reads as today's page. Rendered after mount — the server is in
- * UTC and would greet an evening as the next morning.
- */
-function Greeting() {
-  const [now, setNow] = useState<Date | null>(null);
-  useEffect(() => {
-    setNow(new Date());
-    const timer = setInterval(() => setNow(new Date()), 60_000);
-    return () => clearInterval(timer);
-  }, []);
-
-  const hour = now?.getHours() ?? 12;
-  const greeting =
-    hour < 5 ? "Burning the midnight oil" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
-
-  return (
-    <div className={`shrink-0 pt-4 md:pt-16 ${now ? "np-rise" : "opacity-0"}`} suppressHydrationWarning>
-      <p className="text-[12px] font-medium tracking-[0.14em] text-accent uppercase" suppressHydrationWarning>
-        {now?.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }) ?? " "}
-      </p>
-      <h1 className="mt-1.5 font-display text-[34px] leading-tight tracking-tight sm:text-[40px]" suppressHydrationWarning>
-        {now ? greeting : " "}
-        <span className="text-accent">.</span>
-      </h1>
     </div>
   );
 }

@@ -39,7 +39,7 @@ export function QuickOpen({ initialQuery, onClose }: { initialQuery: string; onC
     const actions: Item[] = [
       { kind: "action", id: "new", label: "New note", run: () => void createNote() },
       { kind: "action", id: "today", label: "Today's journal entry", run: () => void openToday() },
-      { kind: "action", id: "dash", label: "Dashboard", run: () => router.push("/") },
+      { kind: "action", id: "scratch", label: "Scratchpad", run: () => router.push("/scratchpad") },
       { kind: "action", id: "journal", label: "Journal", run: () => router.push("/journal") },
       { kind: "action", id: "goals", label: "Goals", run: () => router.push("/goals") },
     ];
