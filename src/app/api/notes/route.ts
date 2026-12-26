@@ -10,7 +10,10 @@ export async function GET() {
   return NextResponse.json(await listSidebar());
 }
 
-/** Creates a saved note, optionally inside a folder or attached to a goal. */
+/**
+ * Creates a saved note, optionally inside a folder or attached to a goal.
+ * With `journalDate` too, it's an entry in that goal's journal.
+ */
 export async function POST(request: Request) {
   const body = await request.json().catch(() => null);
   const content = typeof body?.content === "string" ? body.content : "";
@@ -28,6 +31,15 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "A goal's note can't also go in a folder" }, { status: 400 });
   }
 
+  // The writer's local day, sent by the browser — the server is in UTC.
+  const journalDate = body?.journalDate ?? null;
+  if (journalDate !== null && (typeof journalDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(journalDate))) {
+    return NextResponse.json({ error: "journalDate must be YYYY-MM-DD or null" }, { status: 400 });
+  }
+  if (journalDate !== null && goalId === null) {
+    return NextResponse.json({ error: "Only a goal's entries carry a date here — use /api/journal" }, { status: 400 });
+  }
+
   const db = getDb();
   let goalTitle: string | null = null;
   if (goalId !== null) {
@@ -41,7 +53,7 @@ export async function POST(request: Request) {
 
   const [created] = await db
     .insert(notes)
-    .values({ kind: "saved", content, folderId, goalId })
+    .values({ kind: "saved", content, folderId, goalId, journalDate })
     .returning()
     .catch((error: unknown) => {
       if (isMissingFolder(error)) return [];

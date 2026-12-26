@@ -140,6 +140,11 @@ route — one expression, one test, no second copy to drift.
   `goalId` only while the goal is live: delete a goal and its notes fall back
   into the sidebar instead of vanishing with it; restore it and they return.
   Backups file them in `Goals/<status>/<goal> - notes/`.
+- A goal's journal (the sheet's Journal tab) is the same kind of row with
+  `journal_date` set as well: `kind` stays `saved`, so `notes_one_per_day`
+  doesn't apply and a day can have several entries, and they stay out of
+  `/journal`. The tab is the same list as Notes, named by day; "New entry"
+  creates one dated today and opens it in the editor.
 - Deleting a goal needs its name typed (`ConfirmByTyping`), from the sheet
   and from the card menu alike. Keep it that way — it's what the user asked
   for, so a misclick can't delete a goal.

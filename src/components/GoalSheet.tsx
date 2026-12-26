@@ -4,7 +4,16 @@ import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
-import { deriveTitle, plainLine, relativeTime } from "@/lib/format";
+import {
+  deriveTitle,
+  formatClockTime,
+  journalLabel,
+  localDateKey,
+  plainLine,
+  relativeTime,
+  shiftDateKey,
+  weekdayLabel,
+} from "@/lib/format";
 
 import {
   daysUntil,
@@ -35,7 +44,7 @@ const STATUSES: { status: GoalStatus; label: string; hint: string }[] = [
 
 type Text = { title: string; content: string };
 
-export type GoalView = "plan" | "notes";
+export type GoalView = "plan" | "notes" | "journal";
 
 /**
  * One goal, open for editing, in a sheet over the board.
@@ -90,8 +99,16 @@ export function GoalSheet({
   const goalNotes = useMemo(
     () =>
       notes
-        .filter((note) => note.goalId === goal.id && note.deletedAt === null)
+        .filter((note) => note.goalId === goal.id && !note.journalDate && note.deletedAt === null)
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+    [notes, goal.id],
+  );
+  // Those with a day are its journal: newest day first, newest entry first within it.
+  const entries = useMemo(
+    () =>
+      notes
+        .filter((note) => note.goalId === goal.id && note.journalDate && note.deletedAt === null)
+        .sort((a, b) => b.journalDate!.localeCompare(a.journalDate!) || b.createdAt.localeCompare(a.createdAt)),
     [notes, goal.id],
   );
 
@@ -246,9 +263,11 @@ export function GoalSheet({
     });
   }
 
-  async function newNote() {
+  async function newNote(as: "note" | "journal") {
     await flush();
-    if (!(await createGoalNote(goal.id))) onError("Couldn't create a note — are you online?");
+    if (!(await createGoalNote(goal.id, as))) {
+      onError(`Couldn't create ${as === "journal" ? "an entry" : "a note"} — are you online?`);
+    }
   }
 
   function addMilestone() {
@@ -311,10 +330,19 @@ export function GoalSheet({
           {notice && <span className="text-[12px] text-danger">{notice}</span>}
           <button
             type="button"
-            onClick={() => void requestDelete()}
-            className="rounded-md px-2 py-1 text-[12.5px] text-ink-faint transition-colors hover:bg-hover hover:text-danger"
+            aria-label="Goal actions"
+            aria-haspopup="menu"
+            onClick={(event) => {
+              const rect = event.currentTarget.getBoundingClientRect();
+              setMenu({
+                x: rect.right - 180,
+                y: rect.bottom + 4,
+                items: [{ label: "Delete goal…", danger: true, onSelect: () => void requestDelete() }],
+              });
+            }}
+            className="rounded-md p-1.5 text-ink-faint transition-colors hover:bg-hover hover:text-ink"
           >
-            Delete
+            <DotsIcon />
           </button>
           {saveState === "error" ? (
             <span className="text-[12px] text-danger" role="status">
@@ -418,6 +446,7 @@ export function GoalSheet({
                 [
                   { id: "plan", label: "Plan", count: progress.total || null },
                   { id: "notes", label: "Notes", count: goalNotes.length || null },
+                  { id: "journal", label: "Journal", count: entries.length || null },
                 ] as const
               ).map((tab) => (
                 <button
@@ -442,7 +471,7 @@ export function GoalSheet({
             <div className="flex-1" />
             <button
               type="button"
-              onClick={view === "plan" ? addMilestone : () => void newNote()}
+              onClick={view === "plan" ? addMilestone : () => void newNote(view === "journal" ? "journal" : "note")}
               className="mb-2 flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-[12.5px] text-ink-muted transition-colors hover:border-line-strong hover:text-ink"
             >
               {view === "plan" ? (
@@ -452,7 +481,7 @@ export function GoalSheet({
                   <path d="M8 3v10M3 8h10" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
                 </svg>
               )}
-              {view === "plan" ? "Add milestone" : "New note"}
+              {view === "plan" ? "Add milestone" : view === "journal" ? "New entry" : "New note"}
             </button>
           </div>
         </div>
@@ -471,7 +500,14 @@ export function GoalSheet({
             </div>
           </div>
         ) : (
-          <GoalNotes notes={goalNotes} onOpen={openNote} onMenu={noteMenu} onCreate={() => void newNote()} />
+          <GoalNotes
+            key={view}
+            journal={view === "journal"}
+            notes={view === "journal" ? entries : goalNotes}
+            onOpen={openNote}
+            onMenu={noteMenu}
+            onCreate={() => void newNote(view === "journal" ? "journal" : "note")}
+          />
         )}
 
         {trashed && (
@@ -502,14 +538,17 @@ export function GoalSheet({
 /**
  * The notes attached to a goal — research, findings, anything that isn't the
  * plan itself. Each one is a full note: it opens in the editor, keeps its
- * history, and goes to the Trash like any other.
+ * history, and goes to the Trash like any other. The journal is the same list,
+ * its entries named by their day.
  */
 function GoalNotes({
+  journal,
   notes,
   onOpen,
   onMenu,
   onCreate,
 }: {
+  journal: boolean;
   notes: NoteSummary[];
   onOpen: (id: string) => void;
   onMenu: (note: NoteSummary, x: number, y: number) => void;
@@ -523,24 +562,30 @@ function GoalNotes({
           onClick={onCreate}
           className="w-full rounded-2xl border border-dashed border-line-strong px-6 py-10 text-center transition-colors hover:bg-hover"
         >
-          <span className="block font-display text-[17px] text-ink">Keep what you learn here</span>
+          <span className="block font-display text-[17px] text-ink">{journal ? "Track it day by day" : "Keep what you learn here"}</span>
           <span className="mx-auto mt-1.5 block max-w-[24rem] text-[13px] leading-relaxed text-balance text-ink-muted">
-            Research, findings, links, reflections — anything that belongs to this goal but isn&apos;t the plan.
+            {journal
+              ? "Daily progress and smaller notes, each filed under the day you wrote it."
+              : "Research, findings, links, reflections — anything that belongs to this goal but isn't the plan."}
           </span>
           <span className="mt-4 inline-block rounded-full border border-line-strong px-3.5 py-1 text-[12.5px] text-ink">
-            Write the first note
+            {journal ? "Write the first entry" : "Write the first note"}
           </span>
         </button>
       </div>
     );
   }
 
+  const today = localDateKey();
+
   return (
     <ul className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-10 sm:px-8">
       {notes.map((note) => {
-        const title = note.title ?? deriveTitle(note.content);
+        const day = note.journalDate ? dayLabel(note.journalDate, today) : null;
+        const title = note.title ?? day ?? deriveTitle(note.content);
+        const named = !!(note.title || day || note.content.trim());
         const lines = note.content.split("\n").map(plainLine).filter(Boolean);
-        const preview = (note.title ? lines[0] : lines[1]) ?? "";
+        const preview = (note.title || day ? lines[0] : lines[1]) ?? (day && !note.content.trim() ? "Empty entry" : "");
         return (
           <li key={note.id} className="group relative">
             <button
@@ -557,18 +602,18 @@ function GoalNotes({
                 <path d="M6 8h4.5M6 10.5h3" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
               </svg>
               <span className="min-w-0 flex-1">
-                <span className={`block truncate text-[14.5px] ${note.content.trim() || note.title ? "text-ink" : "text-ink-faint"}`}>
-                  {note.content.trim() || note.title ? title : "Empty note"}
+                <span className={`block truncate text-[14.5px] ${named ? "text-ink" : "text-ink-faint"}`}>
+                  {named ? title : "Empty note"}
                 </span>
                 {preview && <span className="mt-0.5 block truncate text-[12.5px] text-ink-muted">{preview}</span>}
               </span>
               <span className="mt-[3px] shrink-0 text-[11.5px] text-ink-faint" suppressHydrationWarning>
-                {relativeTime(note.updatedAt)}
+                {day ? formatClockTime(note.createdAt) : relativeTime(note.updatedAt)}
               </span>
             </button>
             <button
               type="button"
-              aria-label={`Actions for ${note.title ?? deriveTitle(note.content)}`}
+              aria-label={`Actions for ${title}`}
               onClick={(event) => {
                 const rect = event.currentTarget.getBoundingClientRect();
                 onMenu(note, rect.right - 180, rect.bottom + 4);
@@ -582,6 +627,13 @@ function GoalNotes({
       })}
     </ul>
   );
+}
+
+/** "Today", "Yesterday", or "Sat, Dec 19". */
+function dayLabel(key: string, today: string): string {
+  if (key === today) return "Today";
+  if (key === shiftDateKey(today, -1)) return "Yesterday";
+  return `${weekdayLabel(key)}, ${journalLabel(key)}`;
 }
 
 /** The mark each status wears, on the tag and in its menu. */

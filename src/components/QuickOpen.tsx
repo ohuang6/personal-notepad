@@ -172,7 +172,7 @@ export function QuickOpen({ initialQuery, onClose }: { initialQuery: string; onC
                   {item.kind === "note" ? (
                     <>
                       <span className="mt-[3px] text-ink-faint">
-                        {item.note.kind === "daily" ? <CalendarIcon /> : <NoteIcon />}
+                        {item.note.journalDate ? <CalendarIcon /> : <NoteIcon />}
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-[14px] text-ink">

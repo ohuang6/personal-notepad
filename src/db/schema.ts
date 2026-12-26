@@ -61,6 +61,9 @@ export const notes = pgTable(
      * The calendar day a journal entry belongs to, as the writer's local date
      * rather than a timestamp — an entry written at 11pm belongs to that day,
      * not to whatever day it was in UTC.
+     *
+     * Also set on a `saved` note with a `goal_id`: that makes it an entry in
+     * the goal's own journal, of which a day can have several.
      */
     journalDate: date("journal_date", { mode: "string" }),
     /** Null means unpinned. Storing the moment rather than a flag lets pinned notes keep their own order. */

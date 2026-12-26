@@ -37,6 +37,8 @@ const payload: BackupPayload = {
     note({ kind: "daily", journalDate: "2026-12-21", content: "today" }),
     note({ content: "gone", deletedAt: "2026-12-02T00:00:00.000Z" }),
     note({ content: `# Shoe research\nfound ![](/api/images/${IMG})`, goalId: GOAL }),
+    note({ content: "sent two emails", goalId: GOAL, journalDate: "2026-12-21" }),
+    note({ content: "one reply", goalId: GOAL, journalDate: "2026-12-21" }),
     note({ content: "# Orphan\nits goal is not in this backup", goalId: "gggggggg-0000-0000-0000-00000000dead" }),
   ],
   habits: [
@@ -117,6 +119,12 @@ describe("buildBackupFiles", () => {
       `# Shoe research\nfound ![](../../../images/${IMG}.png)`,
     );
     expect(paths).toContain("root/Notes/Orphan.md");
+  });
+
+  it("files a goal's journal by day beside the goal, several entries a day kept apart", () => {
+    const dir = "root/Goals/In motion/Run a marathon - journal";
+    expect(text(`${dir}/2026-12-21 Monday.md`)).toBe("sent two emails");
+    expect(text(`${dir}/2026-12-21 Monday (2).md`)).toBe("one reply");
   });
 
   it("writes goal details as front matter", () => {

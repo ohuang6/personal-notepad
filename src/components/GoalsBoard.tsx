@@ -46,11 +46,12 @@ export function GoalsBoard({ initialGoals }: { initialGoals: GoalSummary[] }) {
   useEffect(() => setToday(localDateKey()), []);
 
   /*
-   * A goal's note links back with ?goal=<id>&view=notes. Open that goal, then
+   * A goal's note links back with ?goal=<id>&view=notes (or journal). Open that goal, then
    * drop the parameter so the same link works again after the sheet closes.
    */
   const linked = params.get("goal");
-  const linkedView = params.get("view") === "notes" ? "notes" : "plan";
+  const view = params.get("view");
+  const linkedView: GoalView = view === "notes" || view === "journal" ? view : "plan";
   useEffect(() => {
     if (!linked) return;
     const goal = goals.find((candidate) => candidate.id === linked);
@@ -65,7 +66,7 @@ export function GoalsBoard({ initialGoals }: { initialGoals: GoalSummary[] }) {
   const noteCounts = useMemo(() => {
     const counts = new Map<string, number>();
     for (const note of notes) {
-      if (note.goalId && note.deletedAt === null) counts.set(note.goalId, (counts.get(note.goalId) ?? 0) + 1);
+      if (note.goalId && !note.journalDate && note.deletedAt === null) counts.set(note.goalId, (counts.get(note.goalId) ?? 0) + 1);
     }
     return counts;
   }, [notes]);
@@ -180,6 +181,7 @@ export function GoalsBoard({ initialGoals }: { initialGoals: GoalSummary[] }) {
     return [
       { label: "Open", onSelect: () => open(goal.id) },
       ...((noteCounts.get(goal.id) ?? 0) > 0 ? [{ label: "Open notes", onSelect: () => open(goal.id, "notes") }] : []),
+      { label: "Open journal", onSelect: () => open(goal.id, "journal") },
       ...moves
         .filter((move) => move.status !== (goal.status === "paused" ? "active" : goal.status))
         .map((move, index) => ({
@@ -229,6 +231,10 @@ export function GoalsBoard({ initialGoals }: { initialGoals: GoalSummary[] }) {
   }
 
   const openGoal = goals.find((goal) => goal.id === openId) ?? null;
+  // Everything that outlives the goal being deleted: its notes and its journal.
+  const attached = confirming
+    ? notes.filter((note) => note.goalId === confirming.id && note.deletedAt === null).length
+    : 0;
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
@@ -343,10 +349,10 @@ export function GoalsBoard({ initialGoals }: { initialGoals: GoalSummary[] }) {
             “{confirming.title.trim() || "Untitled goal"}” and its milestones will be removed from your goals. It stays in
             backups, and you can undo straight after.
           </p>
-          {(noteCounts.get(confirming.id) ?? 0) > 0 && (
+          {attached > 0 && (
             <p className="mt-2">
-              Its {noteCounts.get(confirming.id) === 1 ? "note isn't" : `${noteCounts.get(confirming.id)} notes aren't`}{" "}
-              deleted — {noteCounts.get(confirming.id) === 1 ? "it moves" : "they move"} to Notes in the sidebar.
+              {attached === 1 ? "The note or journal entry" : `The ${attached} notes and journal entries`} on it{" "}
+              {attached === 1 ? "isn't deleted — it moves" : "aren't deleted — they move"} to Notes in the sidebar.
             </p>
           )}
         </ConfirmByTyping>

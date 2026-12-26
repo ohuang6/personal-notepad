@@ -360,7 +360,7 @@ export function Editor({
 
           {goal && (
             <Link
-              href={`/goals?goal=${goal.id}&view=notes`}
+              href={`/goals?goal=${goal.id}&view=${journalDate ? "journal" : "notes"}`}
               className="-ml-1 flex min-w-0 items-center gap-1 rounded-md px-1.5 py-1 text-[13px] text-ink-muted transition-colors hover:bg-hover hover:text-ink"
             >
               <svg viewBox="0 0 16 16" className="h-4 w-4 shrink-0" fill="none" aria-hidden="true">

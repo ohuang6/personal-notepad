@@ -181,8 +181,8 @@ export function buildBackupFiles(
       dir = ["Journal", String(y), `${String(m).padStart(2, "0")} ${MONTHS[m - 1]}`];
       name = safeName(note.title ?? journalName(note.journalDate));
     } else if (goal) {
-      dir = [...goalDir(goal), `${safeName(goal.title, "Untitled goal")} - notes`];
-      name = safeName(note.title ?? firstLine(note.content));
+      dir = [...goalDir(goal), `${safeName(goal.title, "Untitled goal")} - ${note.journalDate ? "journal" : "notes"}`];
+      name = safeName(note.title ?? (note.journalDate ? journalName(note.journalDate) : firstLine(note.content)));
     } else {
       dir = ["Notes", ...folderPath(note.folderId)];
       name = safeName(note.title ?? firstLine(note.content));
@@ -267,7 +267,7 @@ export function buildBackupFiles(
       "",
       `- ${live.filter((n) => n.kind === "saved" && !(n.goalId && goalsById.has(n.goalId))).length} notes in \`Notes/\`, filed in their folders`,
       `- ${live.filter((n) => n.kind === "daily").length} journal entries in \`Journal/<year>/<month>/\``,
-      `- ${(payload.goals ?? []).length} goals in \`Goals/\` (deleted ones in \`Goals/Deleted/\`), each goal's notes in a \`<goal> - notes/\` folder beside it`,
+      `- ${(payload.goals ?? []).length} goals in \`Goals/\` (deleted ones in \`Goals/Deleted/\`), each goal's notes and journal in \`<goal> - notes/\` and \`<goal> - journal/\` folders beside it`,
       `- ${(payload.habits ?? []).length} habits in \`Habits/\`, each with every day it was done`,
       `- ${payload.notes.length - live.length} notes from the trash in \`Trash/\``,
       `- ${payload.images.length - missing} images in \`images/\`${missing ? ` (${missing} could not be fetched)` : ""}`,

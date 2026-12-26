@@ -57,8 +57,11 @@ type NotesContextValue = {
   createNote: (folderId?: string | null) => Promise<void>;
   /** Opens today's journal entry, creating it only if today doesn't have one yet. */
   openToday: () => Promise<void>;
-  /** Creates an empty note attached to a goal and opens it. Resolves false if that failed. */
-  createGoalNote: (goalId: string) => Promise<boolean>;
+  /**
+   * Creates an empty note attached to a goal and opens it — or, for "journal",
+   * an entry dated today in the goal's journal. Resolves false if that failed.
+   */
+  createGoalNote: (goalId: string, as?: "note" | "journal") => Promise<boolean>;
   /** Keeps a goal's notes showing its current name after a rename on the board. */
   renameGoal: (goalId: string, title: string) => void;
 
@@ -220,14 +223,14 @@ export function AppShell({
   }, [addNote, openNote]);
 
   const createGoalNote = useCallback(
-    async (goalId: string) => {
+    async (goalId: string, as: "note" | "journal" = "note") => {
       if (creating.current) return false;
       creating.current = true;
       try {
         const response = await fetch("/api/notes", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ content: "", goalId }),
+          body: JSON.stringify({ content: "", goalId, journalDate: as === "journal" ? localDateKey() : null }),
         });
         if (!response.ok) return false;
         const { id, note } = (await response.json()) as { id: string; note: NoteSummary };
